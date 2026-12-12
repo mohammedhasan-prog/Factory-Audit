@@ -1,0 +1,8 @@
+{
+  "name": "Factory Audit",
+  "description": "Industrial client lot tracking and audit log application with Material 3 light/dark design and salted PIN admin access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

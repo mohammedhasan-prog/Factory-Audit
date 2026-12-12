@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Industrial Material 3 Palette — Light */
+  --color-steel-blue: #1F3A5F;
+  --color-amber-accent: #F5A623;
+  --color-status-completed: #15803D;
+  --color-status-in-progress: #D97706;
+  --color-status-not-started: #575F6B;
+
+  --color-light-primary: #1F3A5F;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #D5E3FF;
+  --color-light-on-primary-container: #001C3B;
+  --color-light-secondary: #835500;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FFEEDD;
+  --color-light-on-secondary-container: #452B00;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #690005;
+  --color-light-success: #15803D;
+  --color-light-on-success: #FFFFFF;
+  --color-light-success-container: #DCFCE7;
+  --color-light-on-success-container: #052E16;
+  --color-light-warning: #B45309;
+  --color-light-on-warning: #FFFFFF;
+  --color-light-warning-container: #FEF3C7;
+  --color-light-on-warning-container: #451A03;
+  --color-light-neutral-badge: #E0E2EB;
+  --color-light-on-neutral-badge: #2D3037;
+  --color-light-background: #F8F9FF;
+  --color-light-on-background: #141C26;
+  --color-light-surface: #F8F9FF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #EFF4FF;
+  --color-light-surface-container: #E7EEFD;
+  --color-light-surface-container-high: #E1E9F7;
+  --color-light-surface-container-highest: #DBE3F1;
+  --color-light-on-surface: #141C26;
+  --color-light-on-surface-variant: #43474E;
+  --color-light-outline: #74777F;
+  --color-light-outline-variant: #C4C6CF;
+
+  /* Industrial Material 3 Palette — Dark */
+  --color-dark-primary: #AEC8F4;
+  --color-dark-on-primary: #143155;
+  --color-dark-primary-container: #1F3A5F;
+  --color-dark-on-primary-container: #D5E3FF;
+  --color-dark-secondary: #FFB955;
+  --color-dark-on-secondary: #452B00;
+  --color-dark-secondary-container: #633F00;
+  --color-dark-on-secondary-container: #FFEEDD;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-success: #86EFAC;
+  --color-dark-on-success: #052E16;
+  --color-dark-success-container: #14532D;
+  --color-dark-on-success-container: #DCFCE7;
+  --color-dark-warning: #FCD34D;
+  --color-dark-on-warning: #451A03;
+  --color-dark-warning-container: #78350F;
+  --color-dark-on-warning-container: #FEF3C7;
+  --color-dark-neutral-badge: #2D3540;
+  --color-dark-on-neutral-badge: #DBE3F1;
+  --color-dark-background: #0C141E;
+  --color-dark-on-background: #DBE3F1;
+  --color-dark-surface: #0C141E;
+  --color-dark-surface-container-lowest: #070F18;
+  --color-dark-surface-container-low: #141C26;
+  --color-dark-surface-container: #18202A;
+  --color-dark-surface-container-high: #232B35;
+  --color-dark-surface-container-highest: #2D3540;
+  --color-dark-on-surface: #DBE3F1;
+  --color-dark-on-surface-variant: #C4C6CF;
+  --color-dark-outline: #8E9199;
+  --color-dark-outline-variant: #43474E;
+}
+
+@layer base {
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Optical compensation in dark mode for crisper industrial typography */
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  /* Remove number input spinners for clean industrial numeric entry */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

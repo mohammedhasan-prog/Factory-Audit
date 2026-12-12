@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clipboard / Audit Sheet Frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,26 C31.8,26 30,27.8 30,30 L30,78 C30,80.2 31.8,82 34,82 L74,82 C76.2,82 78,80.2 78,78 L78,30 C78,27.8 76.2,26 74,26 L64,26 L64,31 C64,32.7 62.7,34 61,34 L47,34 C45.3,34 44,32.7 44,31 L44,26 Z" />
+    <!-- Top Clip -->
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M46,22 L62,22 C63.1,22 64,22.9 64,24 L64,30 C64,31.1 63.1,32 62,32 L46,32 C44.9,32 44,31.1 44,30 L44,24 C44,22.9 44.9,22 46,22 Z" />
+    <!-- Industrial Lot Progress Bars -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M39,44 L69,44 L69,49 L39,49 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M39,55 L58,55 L58,60 L39,60 Z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M39,66 L63,66 L63,71 L39,71 Z" />
+    <!-- Verified Audit Checkmark Badge -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M67,56 A12,12 0 1,0 67,80 A12,12 0 1,0 67,56 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62,68 L65.5,71.5 L72.5,64.5"
+        android:strokeWidth="2.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

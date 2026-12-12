@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FactoryAudit" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.FactoryAudit.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#1F3A5F</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.FactoryAudit</item>
+    </style>
+</resources>

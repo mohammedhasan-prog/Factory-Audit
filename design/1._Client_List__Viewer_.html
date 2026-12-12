@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factory Audit — Client List (Viewer)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="700d5014898f562b===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'steel-blue': '#1F3A5F',
+        'amber-accent': '#F5A623',
+        'status-completed': '#15803D',
+        'status-in-progress': '#D97706',
+        'status-not-started': '#575F6B',
+        'light-primary': '#1F3A5F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D5E3FF',
+        'light-on-primary-container': '#001C3B',
+        'light-secondary': '#835500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEEDD',
+        'light-on-secondary-container': '#452B00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#690005',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#052E16',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#451A03',
+        'light-neutral-badge': '#E0E2EB',
+        'light-on-neutral-badge': '#2D3037',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#141C26',
+        'light-surface': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EFF4FF',
+        'light-surface-container': '#E7EEFD',
+        'light-surface-container-high': '#E1E9F7',
+        'light-surface-container-highest': '#DBE3F1',
+        'light-on-surface': '#141C26',
+        'light-on-surface-variant': '#43474E',
+        'light-outline': '#74777F',
+        'light-outline-variant': '#C4C6CF',
+        'dark-primary': '#AEC8F4',
+        'dark-on-primary': '#143155',
+        'dark-primary-container': '#1F3A5F',
+        'dark-on-primary-container': '#D5E3FF',
+        'dark-secondary': '#FFB955',
+        'dark-on-secondary': '#452B00',
+        'dark-secondary-container': '#633F00',
+        'dark-on-secondary-container': '#FFEEDD',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-success': '#86EFAC',
+        'dark-on-success': '#052E16',
+        'dark-success-container': '#14532D',
+        'dark-on-success-container': '#DCFCE7',
+        'dark-warning': '#FCD34D',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#78350F',
+        'dark-on-warning-container': '#FEF3C7',
+        'dark-neutral-badge': '#2D3540',
+        'dark-on-neutral-badge': '#DBE3F1',
+        'dark-background': '#0C141E',
+        'dark-on-background': '#DBE3F1',
+        'dark-surface': '#0C141E',
+        'dark-surface-container-lowest': '#070F18',
+        'dark-surface-container-low': '#141C26',
+        'dark-surface-container': '#18202A',
+        'dark-surface-container-high': '#232B35',
+        'dark-surface-container-highest': '#2D3540',
+        'dark-on-surface': '#DBE3F1',
+        'dark-on-surface-variant': '#C4C6CF',
+        'dark-outline': '#8E9199',
+        'dark-outline-variant': '#43474E',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-20 bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container px-lg py-sm shadow-sm">
+      <div class="flex items-center justify-between gap-sm min-h-touch-target">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">factory</span>
+          <h1 class="font-headline text-title-lg text-light-on-primary dark:text-dark-on-primary-container" data-design-text-token="title-lg">Factory Audit</h1>
+        </div>
+        <div class="flex items-center gap-xs">
+          <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle dark theme" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-touch-target h-touch-target rounded-full inline-flex items-center justify-center text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary-container/20 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">contrast</span>
+          </button>
+          <button type="button" aria-label="Audit Log" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-touch-target h-touch-target rounded-full inline-flex items-center justify-center text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary-container/20 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">history</span>
+          </button>
+          <button type="button" aria-label="Admin Login" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-touch-target h-touch-target rounded-full inline-flex items-center justify-center text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary-container/20 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">lock</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-lg py-lg flex flex-col gap-lg">
+      <!-- 4 Compact Stat Cards -->
+      <section aria-label="Factory summary" class="grid grid-cols-2 gap-sm items-stretch">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-md shadow-sm flex flex-col justify-between gap-xs">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Total Clients</span>
+          <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-md">3</span>
+        </article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-md shadow-sm flex flex-col justify-between gap-xs">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Lots Sent</span>
+          <span class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="headline-md">370</span>
+        </article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-md shadow-sm flex flex-col justify-between gap-xs">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Lots Processed</span>
+          <span class="font-headline text-headline-md text-light-success dark:text-dark-success tabular-nums" data-design-text-token="headline-md">130</span>
+        </article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-md shadow-sm flex flex-col justify-between gap-xs">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Lots Pending</span>
+          <span class="font-headline text-headline-md text-light-warning dark:text-dark-warning tabular-nums" data-design-text-token="headline-md">240</span>
+        </article>
+      </section>
+
+      <!-- Search Bar + Sort Chip -->
+      <section aria-label="Search and sort" class="flex flex-col gap-sm">
+        <div class="flex items-center gap-sm">
+          <label class="relative flex-1 flex items-center" data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon">
+            <span class="sr-only">Search clients</span>
+            <span class="material-symbols-outlined absolute left-md text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none" aria-hidden="true">search</span>
+            <input id="viewerSearch" type="search" placeholder="Search firm or contact..." oninput="filterClients()" class="min-h-touch-target w-full rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant pl-2xl pr-lg py-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary focus:ring-2 focus:ring-light-primary-container focus:outline-none">
+          </label>
+          <button id="sortBtn" type="button" onclick="cycleSort()" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="min-h-touch-target px-md py-sm rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md inline-flex items-center gap-xs shrink-0 hover:bg-light-surface-container-low transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">sort</span>
+            <span id="sortLabel" data-design-text-token="label-md">Name</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Client List -->
+      <section aria-label="Clients" id="clientList" class="flex flex-col gap-md">
+        <!-- Card 1: Sharma Textiles (In progress) -->
+        <a href="#" data-name="Sharma Textiles Rajesh Sharma" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="client-card block rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-lg shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex items-start justify-between gap-sm mb-sm">
+            <div class="flex flex-col gap-xs">
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Sharma Textiles</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Rajesh Sharma · <span class="tabular-nums">10 Dec 2026</span></p>
+            </div>
+            <span class="px-md py-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-md inline-flex items-center gap-xs shrink-0" data-design-text-token="label-md">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">pending</span>
+              <span>In progress</span>
+            </span>
+          </div>
+
+          <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mb-sm" data-design-text-token="label-lg">
+            Sent 120 · Processed 80 · Pending 40
+          </p>
+
+          <div class="w-full h-sm rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-highest overflow-hidden">
+            <div class="h-full rounded-full bg-status-in-progress" style="width: 67%;"></div>
+          </div>
+        </a>
+
+        <!-- Card 2: Jodhpur Handicrafts (Completed) -->
+        <a href="#" data-name="Jodhpur Handicrafts Meena Rathore" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="client-card block rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-lg shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex items-start justify-between gap-sm mb-sm">
+            <div class="flex flex-col gap-xs">
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Jodhpur Handicrafts</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Meena Rathore · <span class="tabular-nums">08 Dec 2026</span></p>
+            </div>
+            <span class="px-md py-xs rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-label-md inline-flex items-center gap-xs shrink-0" data-design-text-token="label-md">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">check_circle</span>
+              <span>Completed</span>
+            </span>
+          </div>
+
+          <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mb-sm" data-design-text-token="label-lg">
+            Sent 50 · Processed 50 · Pending 0
+          </p>
+
+          <div class="w-full h-sm rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-highest overflow-hidden">
+            <div class="h-full rounded-full bg-status-completed" style="width: 100%;"></div>
+          </div>
+        </a>
+
+        <!-- Card 3: Balaji Exports (Not started) -->
+        <a href="#" data-name="Balaji Exports Anil Bhati" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="client-card block rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-lg shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex items-start justify-between gap-sm mb-sm">
+            <div class="flex flex-col gap-xs">
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Balaji Exports</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Anil Bhati · <span class="tabular-nums">12 Dec 2026</span></p>
+            </div>
+            <span class="px-md py-xs rounded-full bg-light-neutral-badge dark:bg-dark-neutral-badge text-light-on-neutral-badge dark:text-dark-on-neutral-badge font-label text-label-md inline-flex items-center gap-xs shrink-0" data-design-text-token="label-md">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">schedule</span>
+              <span>Not started</span>
+            </span>
+          </div>
+
+          <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mb-sm" data-design-text-token="label-lg">
+            Sent 200 · Processed 0 · Pending 200
+          </p>
+
+          <div class="w-full h-sm rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-highest overflow-hidden">
+            <div class="h-full rounded-full bg-status-not-started" style="width: 0%;"></div>
+          </div>
+        </a>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const sorts = ['Name', 'Newest', 'Most Pending'];
+    let sortIdx = 0;
+    function cycleSort() {
+      sortIdx = (sortIdx + 1) % sorts.length;
+      document.getElementById('sortLabel').textContent = sorts[sortIdx];
+    }
+    function filterClients() {
+      const q = document.getElementById('viewerSearch').value.toLowerCase();
+      document.querySelectorAll('.client-card').forEach(card => {
+        const match = card.dataset.name.toLowerCase().includes(q);
+        card.classList.toggle('hidden', !match);
+      });
+    }
+  </script>
+
+
+</body></html>

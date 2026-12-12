@@ -1,0 +1,192 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factory Audit — Delete Confirmation</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="700d5014898f562b===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'steel-blue': '#1F3A5F',
+        'amber-accent': '#F5A623',
+        'status-completed': '#15803D',
+        'status-in-progress': '#D97706',
+        'status-not-started': '#575F6B',
+        'light-primary': '#1F3A5F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D5E3FF',
+        'light-on-primary-container': '#001C3B',
+        'light-secondary': '#835500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEEDD',
+        'light-on-secondary-container': '#452B00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#690005',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#052E16',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#451A03',
+        'light-neutral-badge': '#E0E2EB',
+        'light-on-neutral-badge': '#2D3037',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#141C26',
+        'light-surface': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EFF4FF',
+        'light-surface-container': '#E7EEFD',
+        'light-surface-container-high': '#E1E9F7',
+        'light-surface-container-highest': '#DBE3F1',
+        'light-on-surface': '#141C26',
+        'light-on-surface-variant': '#43474E',
+        'light-outline': '#74777F',
+        'light-outline-variant': '#C4C6CF',
+        'dark-primary': '#AEC8F4',
+        'dark-on-primary': '#143155',
+        'dark-primary-container': '#1F3A5F',
+        'dark-on-primary-container': '#D5E3FF',
+        'dark-secondary': '#FFB955',
+        'dark-on-secondary': '#452B00',
+        'dark-secondary-container': '#633F00',
+        'dark-on-secondary-container': '#FFEEDD',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-success': '#86EFAC',
+        'dark-on-success': '#052E16',
+        'dark-success-container': '#14532D',
+        'dark-on-success-container': '#DCFCE7',
+        'dark-warning': '#FCD34D',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#78350F',
+        'dark-on-warning-container': '#FEF3C7',
+        'dark-neutral-badge': '#2D3540',
+        'dark-on-neutral-badge': '#DBE3F1',
+        'dark-background': '#0C141E',
+        'dark-on-background': '#DBE3F1',
+        'dark-surface': '#0C141E',
+        'dark-surface-container-lowest': '#070F18',
+        'dark-surface-container-low': '#141C26',
+        'dark-surface-container': '#18202A',
+        'dark-surface-container-high': '#232B35',
+        'dark-surface-container-highest': '#2D3540',
+        'dark-on-surface': '#DBE3F1',
+        'dark-on-surface-variant': '#C4C6CF',
+        'dark-outline': '#8E9199',
+        'dark-outline-variant': '#43474E',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen relative flex items-center justify-center p-lg bg-light-surface dark:bg-dark-surface">
+    <!-- Dimmed Background Preview -->
+    <div class="absolute inset-0 pointer-events-none opacity-40 flex flex-col">
+      <header class="bg-light-primary text-light-on-primary px-lg py-sm flex items-center justify-between min-h-touch-target">
+        <span class="font-headline text-title-lg">Client Detail</span>
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">delete</span>
+      </header>
+      <div class="p-lg">
+        <div class="rounded-md bg-light-surface-container-lowest p-lg border border-light-outline-variant">
+          <p class="font-headline text-headline-md">Sharma Textiles</p>
+          <p class="font-body text-body-md text-light-on-surface-variant">Rajesh Sharma · Sent 120 · Processed 80</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scrim -->
+    <div class="absolute inset-0 bg-black/50 z-10" aria-hidden="true"></div>
+
+    <!-- Material 3 Alert Dialog -->
+    <section role="alertdialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogDesc" class="relative z-20 w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-xl shadow-2xl flex flex-col gap-md">
+      <div class="w-12 h-12 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container flex items-center justify-center mx-auto">
+        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">warning</span>
+      </div>
+
+      <div class="flex flex-col gap-sm text-center">
+        <h1 id="dialogTitle" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-md">Delete Sharma Textiles?</h1>
+        <p id="dialogDesc" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
+          This permanently removes the client and its 120 lot records from active tracking. The deletion will still be recorded in the Audit Log.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-md pt-sm">
+        <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="min-h-touch-target px-lg py-md rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-label text-label-lg inline-flex items-center justify-center">
+          <span data-design-text-token="label-lg">Cancel</span>
+        </button>
+        <button type="button" data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" class="min-h-touch-target px-lg py-md rounded-full bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg inline-flex items-center justify-center shadow-sm">
+          <span data-design-text-token="label-lg">Delete</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+
+</body></html>
