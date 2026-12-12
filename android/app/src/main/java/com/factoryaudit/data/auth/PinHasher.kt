@@ -17,10 +17,13 @@ data class SaltedPinHash(
 }
 
 object PinHasher {
+    const val MIN_PIN_LENGTH = 4
+    const val MAX_PIN_LENGTH = 6
+
     private const val ALGORITHM = "PBKDF2WithHmacSHA256"
     private const val SALT_BYTES = 16
     private const val HASH_BITS = 256
-    private val PIN_REGEX = Regex("^\\d{4,6}$")
+    private val PIN_REGEX = Regex("^\\d{$MIN_PIN_LENGTH,$MAX_PIN_LENGTH}$")
     private val secureRandom = SecureRandom()
 
     fun isValidPinFormat(pin: String): Boolean = PIN_REGEX.matches(pin)
