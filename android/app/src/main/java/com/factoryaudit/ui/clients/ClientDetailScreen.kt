@@ -2,15 +2,20 @@ package com.factoryaudit.ui.clients
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,18 +24,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -38,26 +44,40 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,19 +85,23 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.material3.CircularProgressIndicator
+import com.factoryaudit.data.export.createPdfShareIntent
 import com.factoryaudit.data.local.entity.AuditAction
 import com.factoryaudit.data.local.entity.AuditLogEntity
+import com.factoryaudit.data.local.entity.LedgerEntryEntity
+import com.factoryaudit.data.local.entity.LedgerEntryType
 import com.factoryaudit.domain.model.ClientStatus
 import com.factoryaudit.ui.common.Formatters
 import com.factoryaudit.ui.theme.LightOnWarningContainer
@@ -87,7 +111,19 @@ import com.factoryaudit.ui.theme.StatusInProgress
 import com.factoryaudit.ui.theme.StatusNotStarted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
+
+private val REGISTER_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d.M.yy", Locale.US)
+
+private fun formatRegisterDate(epochMillis: Long): String =
+    REGISTER_DATE_FORMATTER.format(
+        Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()),
+    )
 
 private fun formatCompactDateTime(epochMillis: Long): String =
     Formatters.formatDateTime(epochMillis)
@@ -113,6 +149,8 @@ fun ClientDetailScreen(
     viewModel: ClientDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) {
@@ -120,7 +158,30 @@ fun ClientDetailScreen(
         }
     }
 
-    // Ensure any pending debounced +/- taps are persisted if the user leaves the screen
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ClientDetailEvent.SharePdf -> {
+                    val chooser = createPdfShareIntent(
+                        uri = event.uri,
+                        firmName = event.firmName,
+                        fileName = event.fileName,
+                    )
+                    runCatching { context.startActivity(chooser) }
+                        .onSuccess {
+                            snackbarHostState.showSnackbar("Saved ${event.fileName} to Downloads.")
+                        }
+                        .onFailure {
+                            snackbarHostState.showSnackbar("Saved ${event.fileName} to Downloads.")
+                        }
+                }
+                is ClientDetailEvent.ShowMessage -> {
+                    snackbarHostState.showSnackbar(event.message)
+                }
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             viewModel.flushPendingChanges()
@@ -128,6 +189,7 @@ fun ClientDetailScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -164,6 +226,15 @@ fun ClientDetailScreen(
                 actions = {
                     val client = state.client
                     if (state.isAdmin && client != null) {
+                        IconButton(
+                            onClick = viewModel::onExportConfirmationPdf,
+                            enabled = !state.isExportingPdf,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PictureAsPdf,
+                                contentDescription = "Download confirmation PDF",
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 viewModel.flushPendingChanges()
@@ -281,13 +352,20 @@ fun ClientDetailScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (client.lrNumber.isNotBlank()) {
+                                    Text(
+                                        text = "LR No: ${client.lrNumber}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                             ClientStatusChip(status = status)
                         }
                     }
                 }
 
-                // 2. Circular Progress Ring + 3 Stat Blocks (All Users)
+                // 2. Overall Circular Progress Ring + Total Stat Blocks (All Users)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -311,52 +389,141 @@ fun ClientDetailScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                        val isNilBalance = client.lotsSent > 0 && state.displayedPending == 0
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             DetailStatBlock(
-                                label = "Sent",
+                                label = "Inward Than",
                                 value = Formatters.formatInt(client.lotsSent),
                                 color = MaterialTheme.colorScheme.primary,
-                                onClick = if (state.isAdmin) {
-                                    { viewModel.onOpenUpdateLotsSheet(LotEditTarget.SENT) }
-                                } else {
-                                    null
-                                },
                                 modifier = Modifier.weight(1f),
                             )
                             DetailStatBlock(
-                                label = "Processed",
+                                label = "Outward Than",
                                 value = Formatters.formatInt(state.displayedProcessed),
                                 color = StatusCompleted,
                                 modifier = Modifier.weight(1f),
                             )
                             DetailStatBlock(
-                                label = "Pending",
-                                value = Formatters.formatInt(state.displayedPending),
-                                color = StatusInProgress,
+                                label = "Balance",
+                                value = if (isNilBalance) "NIL" else Formatters.formatInt(state.displayedPending),
+                                color = if (isNilBalance) StatusCompleted else StatusInProgress,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
 
-                // 3. Admin-Only Lots Processed Control Card
+                // 2b. Admin Quick Ledger Actions (+ Inward LR / + Outward Challan)
                 if (state.isAdmin) {
-                    AdminLotStepperCard(
-                        displayedProcessed = state.displayedProcessed,
-                        lotsSent = client.lotsSent,
-                        isEditingInline = state.isEditingInlineProcessed,
-                        inlineInput = state.inlineProcessedInput,
-                        inlineError = state.inlineProcessedError,
-                        onStep = viewModel::onStepProcessed,
-                        onStartInlineEdit = viewModel::onStartInlineProcessedEdit,
-                        onInlineInputChanged = viewModel::onInlineProcessedInputChanged,
-                        onCommitInlineEdit = viewModel::onCommitInlineProcessed,
-                        onCancelInlineEdit = viewModel::onCancelInlineProcessed,
-                        onOpenUpdateSheet = { viewModel.onOpenUpdateLotsSheet(LotEditTarget.PROCESSED) },
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Button(
+                            onClick = { viewModel.onOpenInwardDialog() },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDownward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Inward (LR)")
+                        }
+                        FilledTonalButton(
+                            onClick = { viewModel.onOpenOutwardDialog() },
+                            enabled = state.displayedPending > 0,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = StatusCompleted.copy(alpha = 0.14f),
+                                contentColor = StatusCompleted,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Outward (CH)")
+                        }
+                    }
+                }
+
+                // 2c. Party Register (Two-Column Khata View: Inward LR | Outward Challan)
+                PartyRegisterCard(
+                    ledgerEntries = state.ledgerEntries,
+                    qualityLots = state.qualityLots,
+                    selectedMarkaFilter = state.selectedMarkaFilter,
+                    onSelectMarkaFilter = viewModel::onSelectMarkaFilter,
+                )
+
+                // 3. Marka / Quality-Wise Stock Section (Visible to all; Admin can step, edit, and add)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Marka / Quality stock (${state.qualityLots.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (state.isAdmin) {
+                            FilledTonalButton(
+                                onClick = viewModel::onOpenAddQualityDialog,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Add Marka")
+                            }
+                        }
+                    }
+
+                    state.qualityLots.forEach { item ->
+                        QualityLotCard(
+                            item = item,
+                            isAdmin = state.isAdmin,
+                            onStep = { delta -> viewModel.onStepQualityProcessed(item.entity.id, delta) },
+                            onUpdateClick = {
+                                viewModel.onOpenUpdateQualityLotsSheet(item.entity.id, LotEditTarget.PROCESSED)
+                            },
+                        )
+                    }
+
+                    if (state.isAdmin) {
+                        OutlinedButton(
+                            onClick = viewModel::onExportConfirmationPdf,
+                            enabled = !state.isExportingPdf,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (state.isExportingPdf) "Preparing PDF…" else "Client confirmation PDF")
+                        }
+                    }
                 }
 
                 // 4. Recent Lot Changes (Last 10 entries, visible to all users)
@@ -436,6 +603,99 @@ fun ClientDetailScreen(
         )
     }
 
+    // Add Quality Dialog (Admin only)
+    val addDialog = state.addQualityDialog
+    if (state.isAdmin && addDialog != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::onDismissAddQualityDialog,
+            title = { Text("Add Quality Batch") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (addDialog.error != null) {
+                        Text(
+                            text = addDialog.error,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = addDialog.qualityName,
+                        onValueChange = viewModel::onAddQualityNameChanged,
+                        label = { Text("Quality name *") },
+                        placeholder = { Text("e.g. Grade B, 60s Cotton") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = addDialog.lotsSentInput,
+                        onValueChange = viewModel::onAddQualityLotsSentChanged,
+                        label = { Text("Lots sent *") },
+                        placeholder = { Text("0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = addDialog.note,
+                        onValueChange = viewModel::onAddQualityNoteChanged,
+                        label = { Text("Note (optional)") },
+                        placeholder = { Text("e.g. Second dispatch challan") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::onDismissAddQualityDialog) {
+                    Text("Cancel")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = viewModel::onConfirmAddQuality,
+                    enabled = !addDialog.isSaving,
+                ) {
+                    Text("Add")
+                }
+            },
+        )
+    }
+
+    // Add Inward (LR) Entry Dialog (Admin only)
+    val inwardDialog = state.inwardDialog
+    if (state.isAdmin && inwardDialog != null) {
+        InwardEntryDialog(
+            dialog = inwardDialog,
+            existingMarkas = state.qualityLots.map { it.entity.qualityName },
+            onDateChanged = viewModel::onInwardDateChanged,
+            onLrChanged = viewModel::onInwardLrChanged,
+            onApplyOpeningStock = viewModel::onInwardApplyOpeningStock,
+            onBalesChanged = viewModel::onInwardBalesChanged,
+            onThanPerBaleChanged = viewModel::onInwardThanPerBaleChanged,
+            onMarkaChanged = viewModel::onInwardMarkaChanged,
+            onThanChanged = viewModel::onInwardThanChanged,
+            onNoteChanged = viewModel::onInwardNoteChanged,
+            onDismiss = viewModel::onDismissInwardDialog,
+            onConfirm = viewModel::onConfirmInwardEntry,
+        )
+    }
+
+    // Add Outward (Challan) Entry Dialog (Admin only)
+    val outwardDialog = state.outwardDialog
+    if (state.isAdmin && outwardDialog != null) {
+        OutwardEntryDialog(
+            dialog = outwardDialog,
+            qualityLots = state.qualityLots,
+            onDateChanged = viewModel::onOutwardDateChanged,
+            onChallanChanged = viewModel::onOutwardChallanChanged,
+            onMarkaChanged = viewModel::onOutwardMarkaChanged,
+            onThanChanged = viewModel::onOutwardThanChanged,
+            onNoteChanged = viewModel::onOutwardNoteChanged,
+            onDismiss = viewModel::onDismissOutwardDialog,
+            onConfirm = viewModel::onConfirmOutwardEntry,
+        )
+    }
+
     // Delete Confirmation Dialog (Admin only)
     if (state.showDeleteConfirmation && activeClient != null) {
         AlertDialog(
@@ -470,6 +730,855 @@ fun ClientDetailScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun PartyRegisterCard(
+    ledgerEntries: List<LedgerEntryEntity>,
+    qualityLots: List<QualityLotDisplayItem>,
+    selectedMarkaFilter: String?,
+    onSelectMarkaFilter: (String?) -> Unit,
+) {
+    val allMarkas = remember(ledgerEntries, qualityLots) {
+        linkedSetOf<String>().apply {
+            qualityLots.forEach { add(it.entity.qualityName) }
+            ledgerEntries.forEach { if (it.marka.isNotBlank()) add(it.marka) }
+        }.toList()
+    }
+
+    val filteredEntries = remember(ledgerEntries, selectedMarkaFilter) {
+        if (selectedMarkaFilter == null) {
+            ledgerEntries
+        } else {
+            ledgerEntries.filter { it.marka.equals(selectedMarkaFilter, ignoreCase = true) }
+        }
+    }
+
+    val inwardRows = remember(filteredEntries) {
+        filteredEntries
+            .filter { it.entryType == LedgerEntryType.INWARD }
+            .sortedWith(compareBy<LedgerEntryEntity> { it.entryDate }.thenBy { it.createdAt })
+    }
+    val outwardRows = remember(filteredEntries) {
+        filteredEntries
+            .filter { it.entryType == LedgerEntryType.OUTWARD }
+            .sortedWith(compareBy<LedgerEntryEntity> { it.entryDate }.thenBy { it.createdAt })
+    }
+
+    val totalInward = inwardRows.sumOf { it.than }
+    val totalOutward = outwardRows.sumOf { it.than }
+    val closingBalance = (totalInward - totalOutward).coerceAtLeast(0)
+    val isNil = totalInward > 0 && closingBalance == 0
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Party Register (Khata)",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "${inwardRows.size} In · ${outwardRows.size} Out",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (allMarkas.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = selectedMarkaFilter == null,
+                    onClick = { onSelectMarkaFilter(null) },
+                    label = { Text("All Markas") },
+                )
+                allMarkas.forEach { marka ->
+                    FilterChip(
+                        selected = selectedMarkaFilter.equals(marka, ignoreCase = true),
+                        onClick = { onSelectMarkaFilter(marka) },
+                        label = { Text(marka) },
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            if (inwardRows.isEmpty() && outwardRows.isEmpty()) {
+                Text(
+                    text = "No register entries yet. Tap Inward (LR) to log incoming stock.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            } else {
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant
+                val primaryColor = MaterialTheme.colorScheme.primary
+                val rowCount = maxOf(inwardRows.size, outwardRows.size)
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        // Two-column register sheet width (280dp Inward + 1dp divider + 280dp Outward)
+                        // Top split banners
+                        Row(
+                            modifier = Modifier
+                                .width(561.dp)
+                                .height(IntrinsicSize.Min),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(280.dp)
+                                    .background(primaryColor)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = "INWARD (L.R. / MAAL AAYA)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(Color.White.copy(alpha = 0.4f)),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(280.dp)
+                                    .background(Color(0xFF0F4C5C))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = "OUTWARD (CHALLAN DISPATCH)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+
+                        // Column headers
+                        Row(
+                            modifier = Modifier
+                                .width(561.dp)
+                                .height(IntrinsicSize.Min)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            LedgerHalfHeader(
+                                refHeader = "L.R. NO.",
+                                modifier = Modifier.width(280.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(primaryColor.copy(alpha = 0.5f)),
+                            )
+                            LedgerHalfHeader(
+                                refHeader = "CH. NO.",
+                                modifier = Modifier.width(280.dp),
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.width(561.dp),
+                            color = dividerColor,
+                        )
+
+                        // Paired Rows
+                        for (i in 0 until rowCount) {
+                            val inEntry = inwardRows.getOrNull(i)
+                            val outEntry = outwardRows.getOrNull(i)
+                            val rowBg = if (i % 2 == 1) {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            } else {
+                                Color.Transparent
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .width(561.dp)
+                                    .height(IntrinsicSize.Min)
+                                    .background(rowBg),
+                            ) {
+                                LedgerHalfRow(
+                                    entry = inEntry,
+                                    thanColor = primaryColor,
+                                    modifier = Modifier.width(280.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .fillMaxHeight()
+                                        .background(primaryColor.copy(alpha = 0.45f)),
+                                )
+                                LedgerHalfRow(
+                                    entry = outEntry,
+                                    thanColor = StatusCompleted,
+                                    modifier = Modifier.width(280.dp),
+                                )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.width(561.dp),
+                                color = dividerColor.copy(alpha = 0.6f),
+                            )
+                        }
+
+                        // Totals Row
+                        Row(
+                            modifier = Modifier
+                                .width(561.dp)
+                                .height(IntrinsicSize.Min)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .width(280.dp)
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Total Inward",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor,
+                                )
+                                Text(
+                                    text = "${Formatters.formatInt(totalInward)} Than",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(primaryColor.copy(alpha = 0.5f)),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .width(280.dp)
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Total Outward",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = StatusCompleted,
+                                )
+                                Text(
+                                    text = "${Formatters.formatInt(totalOutward)} Than",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = StatusCompleted,
+                                )
+                            }
+                        }
+                    }
+
+                    // Closing Balance Footer (full width, always visible without scrolling)
+                    HorizontalDivider(color = dividerColor)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (isNil) {
+                                    StatusCompleted.copy(alpha = 0.12f)
+                                } else {
+                                    StatusInProgress.copy(alpha = 0.12f)
+                                },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (selectedMarkaFilter != null) {
+                                "Closing Balance ($selectedMarkaFilter)"
+                            } else {
+                                "Closing Balance"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isNil) StatusCompleted else StatusInProgress,
+                        ) {
+                            Text(
+                                text = if (isNil) "NIL" else "${Formatters.formatInt(closingBalance)} Than",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LedgerHalfHeader(
+    refHeader: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "DATE",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(56.dp),
+        )
+        Text(
+            text = refHeader,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "MARKA",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(56.dp),
+        )
+        Text(
+            text = "THAN",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(42.dp),
+        )
+    }
+}
+
+@Composable
+private fun LedgerHalfRow(
+    entry: LedgerEntryEntity?,
+    thanColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (entry != null) {
+            Text(
+                text = formatRegisterDate(entry.entryDate),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.width(56.dp),
+            )
+            Text(
+                text = entry.refNumber.ifBlank { "—" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 4.dp),
+            )
+            Text(
+                text = entry.marka,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(56.dp),
+            )
+            Text(
+                text = Formatters.formatInt(entry.than),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = thanColor,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(42.dp),
+            )
+        } else {
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InwardEntryDialog(
+    dialog: InwardEntryDialogState,
+    existingMarkas: List<String>,
+    onDateChanged: (Long) -> Unit,
+    onLrChanged: (String) -> Unit,
+    onApplyOpeningStock: () -> Unit,
+    onBalesChanged: (String) -> Unit,
+    onThanPerBaleChanged: (String) -> Unit,
+    onMarkaChanged: (String) -> Unit,
+    onThanChanged: (String) -> Unit,
+    onNoteChanged: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Inward (L.R. / Maal Aaya)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (dialog.error != null) {
+                    Text(
+                        text = dialog.error,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = formatDisplayDate(dialog.entryDate),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Date") },
+                    leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null) },
+                    trailingIcon = {
+                        TextButton(onClick = { showDatePicker = true }) { Text("Change") }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = dialog.lrNumber,
+                    onValueChange = onLrChanged,
+                    label = { Text("L.R. No. / Opening stock") },
+                    placeholder = { Text("e.g. 389444 x 8 or Opening stock") },
+                    trailingIcon = {
+                        TextButton(onClick = onApplyOpeningStock) { Text("Op.") }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Quick Bales × Than/bale multiplier matching real register notation (e.g. 8 × 12 = 96)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = dialog.balesInput,
+                        onValueChange = onBalesChanged,
+                        label = { Text("Bales (opt.)") },
+                        placeholder = { Text("8") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = dialog.thanPerBaleInput,
+                        onValueChange = onThanPerBaleChanged,
+                        label = { Text("Than/bale") },
+                        placeholder = { Text("12") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                if (existingMarkas.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        existingMarkas.forEach { marka ->
+                            FilterChip(
+                                selected = dialog.marka.equals(marka, ignoreCase = true),
+                                onClick = { onMarkaChanged(marka) },
+                                label = { Text(marka) },
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = dialog.marka,
+                    onValueChange = onMarkaChanged,
+                    label = { Text("Marka / Quality *") },
+                    placeholder = { Text("e.g. CEP, Ali") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = dialog.thanInput,
+                    onValueChange = onThanChanged,
+                    label = { Text("Total Than *") },
+                    placeholder = { Text("e.g. 96") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = dialog.note,
+                    onValueChange = onNoteChanged,
+                    label = { Text("Note (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !dialog.isSaving,
+            ) {
+                Text("Save Inward")
+            }
+        },
+    )
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dialog.entryDate)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let(onDateChanged)
+                        showDatePicker = false
+                    },
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OutwardEntryDialog(
+    dialog: OutwardEntryDialogState,
+    qualityLots: List<QualityLotDisplayItem>,
+    onDateChanged: (Long) -> Unit,
+    onChallanChanged: (String) -> Unit,
+    onMarkaChanged: (String) -> Unit,
+    onThanChanged: (String) -> Unit,
+    onNoteChanged: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var showDatePicker by remember { mutableStateOf(false) }
+    val selectedQuality = qualityLots.firstOrNull {
+        it.entity.qualityName.equals(dialog.marka.trim(), ignoreCase = true)
+    }
+    val availableBal = selectedQuality?.displayedPending ?: 0
+    val enteredThan = dialog.thanInput.trim().toIntOrNull() ?: 0
+    val remainingPreview = (availableBal - enteredThan).coerceAtLeast(0)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Outward (Challan Dispatch)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (dialog.error != null) {
+                    Text(
+                        text = dialog.error,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = formatDisplayDate(dialog.entryDate),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Challan Date") },
+                    leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null) },
+                    trailingIcon = {
+                        TextButton(onClick = { showDatePicker = true }) { Text("Change") }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = dialog.challanNumber,
+                    onValueChange = onChallanChanged,
+                    label = { Text("Challan No. (CH. NO.) *") },
+                    placeholder = { Text("e.g. 952, 1047") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (qualityLots.isNotEmpty()) {
+                    Text(
+                        text = "Select Marka / Quality *",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        qualityLots.forEach { item ->
+                            val balText = if (item.entity.lotsSent > 0 && item.displayedPending == 0) {
+                                "NIL"
+                            } else {
+                                "${item.displayedPending} bal"
+                            }
+                            FilterChip(
+                                selected = dialog.marka.equals(item.entity.qualityName, ignoreCase = true),
+                                onClick = { onMarkaChanged(item.entity.qualityName) },
+                                label = { Text("${item.entity.qualityName} ($balText)") },
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = dialog.thanInput,
+                    onValueChange = onThanChanged,
+                    label = { Text("Than Dispatched *") },
+                    placeholder = { Text("Available: $availableBal") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (selectedQuality != null && enteredThan > 0 && enteredThan <= availableBal) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (remainingPreview == 0) {
+                            StatusCompleted.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (remainingPreview == 0) {
+                                "${selectedQuality.entity.qualityName} balance after dispatch: NIL"
+                            } else {
+                                "${selectedQuality.entity.qualityName} remaining balance: ${Formatters.formatInt(remainingPreview)} Than"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (remainingPreview == 0) StatusCompleted else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = dialog.note,
+                    onValueChange = onNoteChanged,
+                    label = { Text("Note (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !dialog.isSaving,
+            ) {
+                Text("Save Outward")
+            }
+        },
+    )
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dialog.entryDate)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let(onDateChanged)
+                        showDatePicker = false
+                    },
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@Composable
+private fun QualityLotCard(
+    item: QualityLotDisplayItem,
+    isAdmin: Boolean,
+    onStep: (Int) -> Unit,
+    onUpdateClick: () -> Unit,
+) {
+    val q = item.entity
+    val progressColor = when (item.displayedStatus) {
+        ClientStatus.COMPLETED -> StatusCompleted
+        ClientStatus.IN_PROGRESS -> StatusInProgress
+        ClientStatus.NOT_STARTED -> StatusNotStarted
+    }
+    val canDecrement = item.displayedProcessed > 0
+    val canIncrement = item.displayedProcessed < q.lotsSent
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = q.qualityName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
+                ClientStatusChip(status = item.displayedStatus)
+            }
+
+            Text(
+                text = "Sent ${Formatters.formatInt(q.lotsSent)} · Processed ${Formatters.formatInt(item.displayedProcessed)} · Pending ${Formatters.formatInt(item.displayedPending)}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            LinearProgressIndicator(
+                progress = { item.displayedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = progressColor,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+
+            if (isAdmin) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RepeatingStepperButton(
+                        icon = Icons.Default.Remove,
+                        contentDescription = "Decrease ${q.qualityName} processed lots",
+                        enabled = canDecrement,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onStep = { onStep(-1) },
+                    )
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clickable(onClick = onUpdateClick),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "${Formatters.formatInt(item.displayedProcessed)} / ${Formatters.formatInt(q.lotsSent)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+
+                    RepeatingStepperButton(
+                        icon = Icons.Default.Add,
+                        contentDescription = "Increase ${q.qualityName} processed lots",
+                        enabled = canIncrement,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onStep = { onStep(1) },
+                    )
+
+                    FilledTonalButton(
+                        onClick = onUpdateClick,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EditNote,
+                            contentDescription = "Edit ${q.qualityName} lots",
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -526,151 +1635,6 @@ private fun CircularLotProgress(
 }
 
 @Composable
-private fun AdminLotStepperCard(
-    displayedProcessed: Int,
-    lotsSent: Int,
-    isEditingInline: Boolean,
-    inlineInput: String,
-    inlineError: String?,
-    onStep: (Int) -> Unit,
-    onStartInlineEdit: () -> Unit,
-    onInlineInputChanged: (String) -> Unit,
-    onCommitInlineEdit: () -> Unit,
-    onCancelInlineEdit: () -> Unit,
-    onOpenUpdateSheet: () -> Unit,
-) {
-    val canDecrement = displayedProcessed > 0
-    val canIncrement = displayedProcessed < lotsSent
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Lots processed",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = "Max $lotsSent",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (isEditingInline) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = inlineInput,
-                        onValueChange = onInlineInputChanged,
-                        singleLine = true,
-                        isError = inlineError != null,
-                        textStyle = MaterialTheme.typography.headlineSmall.copy(
-                            textAlign = TextAlign.Center,
-                        ),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { onCommitInlineEdit() }),
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = onCommitInlineEdit,
-                        enabled = inlineError == null,
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = "Apply processed lots")
-                    }
-                    IconButton(onClick = onCancelInlineEdit) {
-                        Icon(Icons.Default.Close, contentDescription = "Cancel")
-                    }
-                }
-                if (inlineError != null) {
-                    Text(
-                        text = inlineError,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RepeatingStepperButton(
-                        icon = Icons.Default.Remove,
-                        contentDescription = "Decrease lots processed",
-                        enabled = canDecrement,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        onStep = { onStep(-1) },
-                    )
-
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp)
-                            .clickable(onClick = onStartInlineEdit),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = displayedProcessed.toString(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-
-                    RepeatingStepperButton(
-                        icon = Icons.Default.Add,
-                        contentDescription = "Increase lots processed",
-                        enabled = canIncrement,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onStep = { onStep(1) },
-                    )
-                }
-            }
-
-            Button(
-                onClick = onOpenUpdateSheet,
-                shape = RoundedCornerShape(999.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-            ) {
-                Icon(Icons.Default.EditNote, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Update lots")
-            }
-        }
-    }
-}
-
-/**
- * Tactile 56dp stepper button supporting both single tap and long-press continuous repeat.
- */
-@Composable
 private fun RepeatingStepperButton(
     icon: ImageVector,
     contentDescription: String,
@@ -689,7 +1653,7 @@ private fun RepeatingStepperButton(
         color = if (enabled) containerColor else containerColor.copy(alpha = 0.4f),
         contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.4f),
         modifier = modifier
-            .size(56.dp)
+            .size(48.dp)
             .semantics {
                 this.role = Role.Button
                 this.contentDescription = contentDescription

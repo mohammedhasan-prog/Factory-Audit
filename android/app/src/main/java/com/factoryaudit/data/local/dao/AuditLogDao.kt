@@ -21,6 +21,9 @@ interface AuditLogDao {
     @Query("SELECT * FROM audit_logs WHERE client_id = :clientId ORDER BY timestamp DESC, id DESC")
     fun observeLogsForClient(clientId: String): Flow<List<AuditLogEntity>>
 
+    @Query("SELECT * FROM audit_logs WHERE client_id = :clientId ORDER BY timestamp DESC, id DESC")
+    suspend fun getLogsForClientOnce(clientId: String): List<AuditLogEntity>
+
     @Query("SELECT * FROM audit_logs WHERE client_id = :clientId ORDER BY timestamp DESC, id DESC LIMIT :limit")
     fun observeRecentLogsForClient(clientId: String, limit: Int = 10): Flow<List<AuditLogEntity>>
 

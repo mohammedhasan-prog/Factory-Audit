@@ -8,7 +8,9 @@ import androidx.security.crypto.MasterKey
 import com.factoryaudit.data.auth.AdminAuthRepository
 import com.factoryaudit.data.auth.EncryptedAdminAuthRepository
 import com.factoryaudit.data.export.AndroidCsvFileExporter
+import com.factoryaudit.data.export.AndroidPdfFileExporter
 import com.factoryaudit.data.export.CsvFileExporter
+import com.factoryaudit.data.export.PdfFileExporter
 import com.factoryaudit.data.local.FactoryAuditDatabase
 import com.factoryaudit.data.local.dao.AuditLogDao
 import com.factoryaudit.data.local.dao.ClientDao
@@ -40,7 +42,13 @@ object DatabaseModule {
             context,
             FactoryAuditDatabase::class.java,
             FactoryAuditDatabase.DATABASE_NAME,
-        ).build()
+        )
+            .addMigrations(
+                FactoryAuditDatabase.MIGRATION_1_2,
+                FactoryAuditDatabase.MIGRATION_2_3,
+                FactoryAuditDatabase.MIGRATION_3_4,
+            )
+            .build()
 
     @Provides
     fun provideClientDao(db: FactoryAuditDatabase): ClientDao = db.clientDao()
@@ -94,4 +102,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCsvFileExporter(impl: AndroidCsvFileExporter): CsvFileExporter
+
+    @Binds
+    @Singleton
+    abstract fun bindPdfFileExporter(impl: AndroidPdfFileExporter): PdfFileExporter
 }

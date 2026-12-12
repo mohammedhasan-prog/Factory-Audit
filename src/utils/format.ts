@@ -111,11 +111,13 @@ export function buildClientsCsv(clients: Client[]): string {
   const headers = [
     'Firm',
     'Person',
+    'LR Number',
     'Created Date',
     'Lots Sent',
     'Lots Processed',
     'Lots Pending',
     'Status',
+    'Quality Breakdown',
   ];
   const rows = clients
     .filter((c) => !c.isDeleted)
@@ -123,14 +125,19 @@ export function buildClientsCsv(clients: Client[]): string {
       const pending = getLotsPending(client);
       const status = getStatusLabel(getClientStatus(client));
       const createdDate = new Date(client.createdAt).toISOString().slice(0, 10);
+      const breakdown = (client.qualityLots ?? [])
+        .map((q) => `${q.qualityName}: ${q.lotsProcessed}/${q.lotsSent}`)
+        .join('; ');
       return [
         client.firmName,
         client.personName,
+        client.lrNumber ?? '',
         createdDate,
         client.lotsSent,
         client.lotsProcessed,
         pending,
         status,
+        breakdown,
       ]
         .map(escapeCsvCell)
         .join(',');

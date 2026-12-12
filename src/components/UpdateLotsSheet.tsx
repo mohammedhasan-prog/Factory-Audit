@@ -6,10 +6,11 @@ import {
   validateLotsProcessed,
   validateLotsSent,
 } from '../domain/lotRules';
-import { Client, ClientStatus } from '../types/models';
+import { Client, ClientStatus, QualityLot } from '../types/models';
 
 interface UpdateLotsSheetProps {
   client: Client;
+  qualityLot?: QualityLot;
   initialField?: 'processed' | 'sent';
   initialProcessedDraft?: number;
   onCancel: () => void;
@@ -33,16 +34,21 @@ function statusText(status: ClientStatus): string {
 
 export function UpdateLotsSheet({
   client,
+  qualityLot,
   initialField = 'processed',
   initialProcessedDraft,
   onCancel,
   onConfirm,
 }: UpdateLotsSheetProps) {
+  const baseSent = qualityLot ? qualityLot.lotsSent : client.lotsSent;
+  const baseProcessed = qualityLot ? qualityLot.lotsProcessed : client.lotsProcessed;
+  const effectiveProcessedBaseline = initialProcessedDraft ?? baseProcessed;
+
   const [field, setField] = useState<'processed' | 'sent'>(initialField);
   const [qtyStr, setQtyStr] = useState<string>(() =>
     initialField === 'processed'
-      ? String(initialProcessedDraft ?? client.lotsProcessed)
-      : String(client.lotsSent),
+      ? String(effectiveProcessedBaseline)
+      : String(baseSent),
   );
   const [note, setNote] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -51,14 +57,12 @@ export function UpdateLotsSheet({
   const isValidIntStr = /^-?\d+$/.test(trimmed);
   const parsedVal = isValidIntStr ? Number(trimmed) : NaN;
 
-  const effectiveProcessedBaseline = initialProcessedDraft ?? client.lotsProcessed;
-
   const validationError = (() => {
     if (!isValidIntStr || !Number.isInteger(parsedVal)) {
       return 'Enter a valid whole number.';
     }
     if (field === 'processed') {
-      return validateLotsProcessed(parsedVal, client.lotsSent)?.message ?? null;
+      return validateLotsProcessed(parsedVal, baseSent)?.message ?? null;
     }
     return validateLotsSent(parsedVal, effectiveProcessedBaseline)?.message ?? null;
   })();
@@ -67,8 +71,8 @@ export function UpdateLotsSheet({
     field === 'sent'
       ? Number.isInteger(parsedVal)
         ? Math.max(0, parsedVal)
-        : client.lotsSent
-      : client.lotsSent;
+        : baseSent
+      : baseSent;
   const effectiveProcessed =
     field === 'processed'
       ? Number.isInteger(parsedVal)
@@ -84,10 +88,10 @@ export function UpdateLotsSheet({
   const canDecrement =
     field === 'processed'
       ? (Number.isInteger(parsedVal) ? parsedVal : effectiveProcessedBaseline) > 0
-      : (Number.isInteger(parsedVal) ? parsedVal : client.lotsSent) > effectiveProcessedBaseline;
+      : (Number.isInteger(parsedVal) ? parsedVal : baseSent) > effectiveProcessedBaseline;
   const canIncrement =
     field === 'processed'
-      ? (Number.isInteger(parsedVal) ? parsedVal : effectiveProcessedBaseline) < client.lotsSent
+      ? (Number.isInteger(parsedVal) ? parsedVal : effectiveProcessedBaseline) < baseSent
       : true;
 
   const switchField = (next: 'processed' | 'sent') => {
@@ -96,7 +100,7 @@ export function UpdateLotsSheet({
     setQtyStr(
       next === 'processed'
         ? String(effectiveProcessedBaseline)
-        : String(client.lotsSent),
+        : String(baseSent),
     );
   };
 
@@ -106,10 +110,10 @@ export function UpdateLotsSheet({
       ? parsedVal
       : field === 'processed'
         ? effectiveProcessedBaseline
-        : client.lotsSent;
+        : baseSent;
     const next =
       field === 'processed'
-        ? Math.max(0, Math.min(client.lotsSent, current + delta))
+        ? Math.max(0, Math.min(baseSent, current + delta))
         : Math.max(effectiveProcessedBaseline, current + delta);
     setQtyStr(String(next));
   };
@@ -147,14 +151,19 @@ export function UpdateLotsSheet({
         />
 
         <div className="flex items-center justify-between gap-2">
-          <h2
-            id="update-lots-title"
-            className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface"
-          >
-            Update Lots
-          </h2>
-          <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-            {client.firmName}
+          <div className="flex flex-col min-w-0">
+            <h2
+              id="update-lots-title"
+              className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface truncate"
+            >
+              {qualityLot ? `Update ${qualityLot.qualityName}` : 'Update Lots'}
+            </h2>
+            <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              {client.firmName}
+            </span>
+          </div>
+          <span className="text-xs font-semibold font-mono tabular-nums text-light-primary dark:text-dark-primary shrink-0">
+            {effectiveProcessedBaseline}/{baseSent}
           </span>
         </div>
 

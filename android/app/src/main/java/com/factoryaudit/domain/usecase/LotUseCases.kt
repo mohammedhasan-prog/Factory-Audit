@@ -2,16 +2,14 @@ package com.factoryaudit.domain.usecase
 
 import com.factoryaudit.data.auth.AdminAuthRepository
 import com.factoryaudit.data.local.entity.AuditLogEntity
+import com.factoryaudit.data.local.entity.ClientQualityLotEntity
+import com.factoryaudit.data.local.entity.LedgerEntryEntity
 import com.factoryaudit.data.repository.AuditRepository
 import com.factoryaudit.data.repository.ClientRepository
 import com.factoryaudit.domain.model.LotUpdateResult
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
-/**
- * Sets a client's lotsProcessed to an exact value, enforcing domain rules and
- * recording a LOTS_PROCESSED_CHANGED audit row in a single Room transaction.
- */
 class SetLotsProcessed @Inject constructor(
     private val clientRepository: ClientRepository,
     private val adminAuthRepository: AdminAuthRepository,
@@ -32,10 +30,6 @@ class SetLotsProcessed @Inject constructor(
     }
 }
 
-/**
- * Adjusts a client's lotsProcessed by [delta] using the fresh DB value inside a single
- * Room transaction so concurrent updates never overwrite each other with stale UI state.
- */
 class AdjustLotsProcessed @Inject constructor(
     private val clientRepository: ClientRepository,
     private val adminAuthRepository: AdminAuthRepository,
@@ -56,10 +50,6 @@ class AdjustLotsProcessed @Inject constructor(
     }
 }
 
-/**
- * Sets a client's lotsSent to an exact value, enforcing lotsSent >= lotsProcessed and
- * recording a LOTS_SENT_CHANGED audit row in a single Room transaction.
- */
 class SetLotsSent @Inject constructor(
     private val clientRepository: ClientRepository,
     private val adminAuthRepository: AdminAuthRepository,
@@ -80,9 +70,160 @@ class SetLotsSent @Inject constructor(
     }
 }
 
-/**
- * Observes the most recent audit log entries for a client (default: last 10).
- */
+class SetQualityLotsProcessed @Inject constructor(
+    private val clientRepository: ClientRepository,
+    private val adminAuthRepository: AdminAuthRepository,
+) {
+    suspend operator fun invoke(
+        clientId: String,
+        qualityLotId: String,
+        newValue: Int,
+        note: String? = null,
+    ): LotUpdateResult {
+        if (!adminAuthRepository.isAdmin.value) {
+            return LotUpdateResult.Unauthorized("Admin login is required to update processed lots.")
+        }
+        return clientRepository.setQualityLotsProcessed(
+            clientId = clientId,
+            qualityLotId = qualityLotId,
+            newValue = newValue,
+            note = note,
+        )
+    }
+}
+
+class AdjustQualityLotsProcessed @Inject constructor(
+    private val clientRepository: ClientRepository,
+    private val adminAuthRepository: AdminAuthRepository,
+) {
+    suspend operator fun invoke(
+        clientId: String,
+        qualityLotId: String,
+        delta: Int,
+        note: String? = null,
+    ): LotUpdateResult {
+        if (!adminAuthRepository.isAdmin.value) {
+            return LotUpdateResult.Unauthorized("Admin login is required to adjust processed lots.")
+        }
+        return clientRepository.adjustQualityLotsProcessed(
+            clientId = clientId,
+            qualityLotId = qualityLotId,
+            delta = delta,
+            note = note,
+        )
+    }
+}
+
+class SetQualityLotsSent @Inject constructor(
+    private val clientRepository: ClientRepository,
+    private val adminAuthRepository: AdminAuthRepository,
+) {
+    suspend operator fun invoke(
+        clientId: String,
+        qualityLotId: String,
+        newValue: Int,
+        note: String? = null,
+    ): LotUpdateResult {
+        if (!adminAuthRepository.isAdmin.value) {
+            return LotUpdateResult.Unauthorized("Admin login is required to update lots sent.")
+        }
+        return clientRepository.setQualityLotsSent(
+            clientId = clientId,
+            qualityLotId = qualityLotId,
+            newValue = newValue,
+            note = note,
+        )
+    }
+}
+
+class AddQualityLot @Inject constructor(
+    private val clientRepository: ClientRepository,
+    private val adminAuthRepository: AdminAuthRepository,
+) {
+    suspend operator fun invoke(
+        clientId: String,
+        qualityName: String,
+        lotsSent: Int,
+        note: String? = null,
+    ): LotUpdateResult {
+        if (!adminAuthRepository.isAdmin.value) {
+            return LotUpdateResult.Unauthorized("Admin login is required to add a quality lot.")
+        }
+        return clientRepository.addQualityLot(
+            clientId = clientId,
+            qualityName = qualityName,
+            lotsSent = lotsSent,
+            note = note,
+        )
+    }
+}
+
+class RecordInwardEntry @Inject constructor(
+    private val clientRepository: ClientRepository,
+    private val adminAuthRepository: AdminAuthRepository,
+) {
+    suspend operator fun invoke(
+        clientId: String,
+        entryDate: Long,
+        lrNumber: String,
+        marka: String,
+        than: Int,
+        note: String? = null,
+    ): LotUpdateResult {
+        if (!adminAuthRepository.isAdmin.value) {
+            return LotUpdateResult.Unauthorized("Admin login is required to record inward entries.")
+        }
+        return clientRepository.recordInwardEntry(
+            clientId = clientId,
+            entryDate = entryDate,
+            lrNumber = lrNumber,
+            marka = marka,
+            than = than,
+            note = note,
+        )
+    }
+}
+
+class RecordOutwardEntry @Inject constructor(
+    private val clientRepository: ClientRepository,
+    private val adminAuthRepository: AdminAuthRepository,
+) {
+    suspend operator fun invoke(
+        clientId: String,
+        entryDate: Long,
+        challanNumber: String,
+        marka: String,
+        than: Int,
+        note: String? = null,
+    ): LotUpdateResult {
+        if (!adminAuthRepository.isAdmin.value) {
+            return LotUpdateResult.Unauthorized("Admin login is required to record outward challans.")
+        }
+        return clientRepository.recordOutwardEntry(
+            clientId = clientId,
+            entryDate = entryDate,
+            challanNumber = challanNumber,
+            marka = marka,
+            than = than,
+            note = note,
+        )
+    }
+}
+
+class ObserveClientQualityLots @Inject constructor(
+    private val clientRepository: ClientRepository,
+) {
+    operator fun invoke(clientId: String): Flow<List<ClientQualityLotEntity>> =
+        clientRepository.observeQualityLotsForClient(clientId)
+}
+
+class ObserveClientLedgerEntries @Inject constructor(
+    private val clientRepository: ClientRepository,
+) {
+    operator fun invoke(clientId: String): Flow<List<LedgerEntryEntity>> =
+        clientRepository.observeLedgerEntriesForClient(clientId)
+}
+
 class ObserveRecentClientLogs @Inject constructor(
     private val auditRepository: AuditRepository,
 ) {

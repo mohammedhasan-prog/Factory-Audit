@@ -18,9 +18,9 @@
 - **Global Audit Log (Strictly Read-Only)**:
   - Paging 3 + Room backed timeline sorted newest first, including historical records for soft-deleted clients via the `clientName` snapshot.
   - Combinable filters (Client, Action Type, Date Range presets + Custom DateRangePicker) with removable active filter chips and Clear All.
-- **Admin-Only CSV Export**:
+- **Admin-Only CSV & Client Confirmation PDF Export**:
   - Exports **Clients CSV** and **Filtered Audit Log CSV** with UTF-8 BOM (`\uFEFF`) for clean Excel/Sheets opening, RFC 4180 escaping (commas, quotes, newlines), and spreadsheet formula neutralization.
-  - Writes to `cache/exports/` and shares via `FileProvider` + Android Share Sheet.
+  - Generates multi-page **Client-Wise Lot Confirmation PDF** reports (client info, lot KPI summary, progress bar, full client lot history table, and dual signatory confirmation block), automatically saving a copy to `Downloads/FactoryAudit/` (Android 10+) and opening the Android Share Sheet via `FileProvider` for sending to clients.
 - **Release Hardening**:
   - R8 code shrinking + resource shrinking enabled in `release`.
   - `android:allowBackup="false"` with explicit exclusions for `factory_audit_secure_prefs.xml` and `factory_audit.db*` in `backup_rules.xml` and `data_extraction_rules.xml`.

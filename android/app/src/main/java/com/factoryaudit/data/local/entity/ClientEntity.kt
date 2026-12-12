@@ -22,6 +22,8 @@ data class ClientEntity(
     val firmName: String,
     @ColumnInfo(name = "person_name")
     val personName: String,
+    @ColumnInfo(name = "lr_number", defaultValue = "")
+    val lrNumber: String = "",
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "lots_sent")

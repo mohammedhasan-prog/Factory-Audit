@@ -6,13 +6,40 @@ export enum AuditAction {
   CLIENT_DELETED = 'CLIENT_DELETED',
 }
 
+export enum LedgerEntryType {
+  INWARD = 'INWARD',
+  OUTWARD = 'OUTWARD',
+}
+
+export interface LedgerEntry {
+  id: string;
+  type: LedgerEntryType;
+  date: number;
+  refNumber: string;
+  marka: string;
+  than: number;
+  note?: string | null;
+  createdAt: number;
+}
+
+export interface QualityLot {
+  id: string;
+  qualityName: string;
+  lotsSent: number;
+  lotsProcessed: number;
+  updatedAt: number;
+}
+
 export interface Client {
   id: string;
   firmName: string;
   personName: string;
+  lrNumber: string;
   createdAt: number;
   lotsSent: number;
   lotsProcessed: number;
+  qualityLots: QualityLot[];
+  ledgerEntries: LedgerEntry[];
   isDeleted: boolean;
   updatedAt: number;
 }

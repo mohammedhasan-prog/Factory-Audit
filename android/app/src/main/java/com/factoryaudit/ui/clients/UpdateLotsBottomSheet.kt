@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.factoryaudit.data.local.entity.ClientEntity
 import com.factoryaudit.domain.model.ClientStatus
@@ -54,11 +55,11 @@ fun UpdateLotsBottomSheet(
     val modalSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val parsed = sheetState.inputText.trim().toIntOrNull()
     val canDecrement = when (sheetState.target) {
-        LotEditTarget.PROCESSED -> (parsed ?: client.lotsProcessed) > 0
-        LotEditTarget.SENT -> (parsed ?: client.lotsSent) > client.lotsProcessed
+        LotEditTarget.PROCESSED -> (parsed ?: sheetState.baseLotsProcessed) > 0
+        LotEditTarget.SENT -> (parsed ?: sheetState.baseLotsSent) > sheetState.baseLotsProcessed
     }
     val canIncrement = when (sheetState.target) {
-        LotEditTarget.PROCESSED -> (parsed ?: client.lotsProcessed) < client.lotsSent
+        LotEditTarget.PROCESSED -> (parsed ?: sheetState.baseLotsProcessed) < sheetState.baseLotsSent
         LotEditTarget.SENT -> true
     }
 
@@ -81,15 +82,25 @@ fun UpdateLotsBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Update Lots",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    text = client.firmName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (sheetState.qualityName != null) {
+                            "Update ${sheetState.qualityName}"
+                        } else {
+                            "Update Lots"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = client.firmName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             // Segmented control: Lots processed / Lots sent

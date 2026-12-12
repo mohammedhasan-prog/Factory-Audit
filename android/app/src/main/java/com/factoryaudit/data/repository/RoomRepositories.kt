@@ -8,6 +8,8 @@ import com.factoryaudit.data.local.dao.ClientDao
 import com.factoryaudit.data.local.entity.AuditAction
 import com.factoryaudit.data.local.entity.AuditLogEntity
 import com.factoryaudit.data.local.entity.ClientEntity
+import com.factoryaudit.data.local.entity.ClientQualityLotEntity
+import com.factoryaudit.data.local.entity.LedgerEntryEntity
 import com.factoryaudit.domain.model.AuditLogFilter
 import com.factoryaudit.domain.model.ClientSort
 import com.factoryaudit.domain.model.ClientSummary
@@ -45,8 +47,26 @@ class RoomClientRepository @Inject constructor(
     override fun observeClientById(id: String): Flow<ClientEntity?> =
         clientDao.observeClientById(id)
 
+    override fun observeQualityLotsForClient(clientId: String): Flow<List<ClientQualityLotEntity>> =
+        clientDao.observeQualityLotsForClient(clientId)
+
+    override fun observeAllQualityLots(): Flow<List<ClientQualityLotEntity>> =
+        clientDao.observeAllQualityLots()
+
+    override fun observeLedgerEntriesForClient(clientId: String): Flow<List<LedgerEntryEntity>> =
+        clientDao.observeLedgerEntriesForClient(clientId)
+
     override suspend fun getClientById(id: String): ClientEntity? =
         clientDao.getClientById(id)?.takeUnless { it.isDeleted }
+
+    override suspend fun getQualityLotsForClientOnce(clientId: String): List<ClientQualityLotEntity> =
+        clientDao.getQualityLotsForClientOnce(clientId)
+
+    override suspend fun getAllQualityLotsOnce(): List<ClientQualityLotEntity> =
+        clientDao.getAllQualityLotsOnce()
+
+    override suspend fun getLedgerEntriesForClientOnce(clientId: String): List<LedgerEntryEntity> =
+        clientDao.getLedgerEntriesForClientOnce(clientId)
 
     override suspend fun getAllActiveClientsOnce(): List<ClientEntity> =
         clientDao.getAllActiveClientsOnce()
@@ -61,23 +81,53 @@ class RoomClientRepository @Inject constructor(
         excludeId = excludeId,
     )
 
-    override suspend fun createClient(client: ClientEntity, note: String?) {
+    override suspend fun createClient(
+        client: ClientEntity,
+        qualityLots: List<ClientQualityLotEntity>,
+        ledgerEntries: List<LedgerEntryEntity>,
+        note: String?,
+    ) {
         val now = clock()
+        val stampedQualities = qualityLots.mapIndexed { idx, lot ->
+            lot.copy(
+                clientId = client.id,
+                lotsProcessed = 0,
+                sortOrder = idx,
+                updatedAt = now,
+            )
+        }
+        val stampedEntries = ledgerEntries.map { entry ->
+            entry.copy(clientId = client.id, createdAt = now)
+        }
+        val totalSent = if (stampedQualities.isNotEmpty()) {
+            stampedQualities.sumOf { it.lotsSent }
+        } else {
+            client.lotsSent
+        }
         val entity = client.copy(
+            lotsSent = totalSent,
             lotsProcessed = 0,
             updatedAt = now,
             isDeleted = false,
         )
+        val breakdown = stampedQualities.joinToString(", ") { "${it.qualityName}: ${it.lotsSent}" }
+        val newValue = if (stampedQualities.size > 1) {
+            "$totalSent ($breakdown)"
+        } else if (stampedQualities.size == 1) {
+            "${stampedQualities.first().qualityName}: $totalSent"
+        } else {
+            totalSent.toString()
+        }
         val audit = AuditLogEntity(
             clientId = entity.id,
             clientName = entity.firmName,
             action = AuditAction.CLIENT_CREATED,
             oldValue = "0",
-            newValue = entity.lotsSent.toString(),
+            newValue = newValue,
             note = note,
             timestamp = now,
         )
-        clientDao.insertClientWithAudit(entity, audit)
+        clientDao.insertClientWithAudit(entity, stampedQualities, stampedEntries, audit)
     }
 
     override suspend fun updateClientWithAudit(
@@ -134,6 +184,92 @@ class RoomClientRepository @Inject constructor(
         now = clock(),
     )
 
+    override suspend fun setQualityLotsProcessed(
+        clientId: String,
+        qualityLotId: String,
+        newValue: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.setQualityLotsProcessedInTransaction(
+        clientId = clientId,
+        qualityLotId = qualityLotId,
+        newValue = newValue,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun adjustQualityLotsProcessed(
+        clientId: String,
+        qualityLotId: String,
+        delta: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.adjustQualityLotsProcessedInTransaction(
+        clientId = clientId,
+        qualityLotId = qualityLotId,
+        delta = delta,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun setQualityLotsSent(
+        clientId: String,
+        qualityLotId: String,
+        newValue: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.setQualityLotsSentInTransaction(
+        clientId = clientId,
+        qualityLotId = qualityLotId,
+        newValue = newValue,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun addQualityLot(
+        clientId: String,
+        qualityName: String,
+        lotsSent: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.addQualityLotInTransaction(
+        clientId = clientId,
+        qualityName = qualityName,
+        lotsSent = lotsSent,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun recordInwardEntry(
+        clientId: String,
+        entryDate: Long,
+        lrNumber: String,
+        marka: String,
+        than: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.recordInwardEntryInTransaction(
+        clientId = clientId,
+        entryDate = entryDate,
+        lrNumber = lrNumber,
+        marka = marka,
+        than = than,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun recordOutwardEntry(
+        clientId: String,
+        entryDate: Long,
+        challanNumber: String,
+        marka: String,
+        than: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.recordOutwardEntryInTransaction(
+        clientId = clientId,
+        entryDate = entryDate,
+        challanNumber = challanNumber,
+        marka = marka,
+        than = than,
+        note = note,
+        now = clock(),
+    )
+
     override suspend fun softDeleteClient(client: ClientEntity, note: String?) {
         updateClientWithAudit(
             updatedClient = client.copy(isDeleted = true),
@@ -156,6 +292,9 @@ class RoomAuditRepository @Inject constructor(
 
     override fun observeLogsForClient(clientId: String): Flow<List<AuditLogEntity>> =
         auditLogDao.observeLogsForClient(clientId)
+
+    override suspend fun getLogsForClientOnce(clientId: String): List<AuditLogEntity> =
+        auditLogDao.getLogsForClientOnce(clientId)
 
     override fun observeRecentLogsForClient(clientId: String, limit: Int): Flow<List<AuditLogEntity>> =
         auditLogDao.observeRecentLogsForClient(clientId = clientId, limit = limit)

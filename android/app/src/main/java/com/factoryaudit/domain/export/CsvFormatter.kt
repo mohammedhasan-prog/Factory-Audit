@@ -3,6 +3,7 @@ package com.factoryaudit.domain.export
 import com.factoryaudit.data.local.entity.AuditAction
 import com.factoryaudit.data.local.entity.AuditLogEntity
 import com.factoryaudit.data.local.entity.ClientEntity
+import com.factoryaudit.data.local.entity.ClientQualityLotEntity
 import com.factoryaudit.domain.model.ClientStatus
 import com.factoryaudit.domain.model.LotRules
 import java.time.Instant
@@ -46,16 +47,19 @@ object CsvFormatter {
 
     fun buildClientsCsv(
         clients: List<ClientEntity>,
+        qualitiesByClientId: Map<String, List<ClientQualityLotEntity>> = emptyMap(),
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): String {
         val header = listOf(
             "Firm",
             "Person",
+            "LR Number",
             "Created Date",
             "Lots Sent",
             "Lots Processed",
             "Lots Pending",
             "Status",
+            "Quality Breakdown",
         ).joinToString(",") { escapeCell(it) }
 
         val rows = clients.map { client ->
@@ -69,15 +73,20 @@ object CsvFormatter {
                 .atZone(zoneId)
                 .toLocalDate()
                 .format(isoDateFormatter)
+            val qualitiesSummary = qualitiesByClientId[client.id]
+                .orEmpty()
+                .joinToString("; ") { q -> "${q.qualityName}: ${q.lotsProcessed}/${q.lotsSent}" }
 
             listOf(
                 client.firmName,
                 client.personName,
+                client.lrNumber,
                 createdDate,
                 client.lotsSent.toString(),
                 client.lotsProcessed.toString(),
                 pending.toString(),
                 status,
+                qualitiesSummary,
             ).joinToString(",") { escapeCell(it) }
         }
 

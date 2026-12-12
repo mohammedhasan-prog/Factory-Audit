@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pending
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -80,7 +81,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.factoryaudit.data.export.createCsvShareIntent
+import com.factoryaudit.data.export.createPdfShareIntent
 import com.factoryaudit.data.local.entity.ClientEntity
+import com.factoryaudit.data.local.entity.ClientQualityLotEntity
 import com.factoryaudit.domain.model.ClientSort
 import com.factoryaudit.domain.model.ClientStatus
 import com.factoryaudit.domain.model.ClientSummary
@@ -126,6 +129,20 @@ fun ClientListScreen(
                     runCatching { context.startActivity(chooser) }
                         .onFailure {
                             snackbarHostState.showSnackbar("No app available to share CSV file.")
+                        }
+                }
+                is ClientListEvent.SharePdf -> {
+                    val chooser = createPdfShareIntent(
+                        uri = event.uri,
+                        firmName = event.firmName,
+                        fileName = event.fileName,
+                    )
+                    runCatching { context.startActivity(chooser) }
+                        .onSuccess {
+                            snackbarHostState.showSnackbar("Saved ${event.fileName} to Downloads.")
+                        }
+                        .onFailure {
+                            snackbarHostState.showSnackbar("Saved ${event.fileName} to Downloads.")
                         }
                 }
                 is ClientListEvent.ShowMessage -> {
@@ -307,7 +324,7 @@ fun ClientListScreen(
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = viewModel::onSearchQueryChanged,
-                        placeholder = { Text("Search firm or contact...") },
+                        placeholder = { Text("Search firm, contact, or LR...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
@@ -405,6 +422,10 @@ fun ClientListScreen(
                     ) { client ->
                         ClientListCard(
                             client = client,
+                            qualityLots = state.qualitiesByClientId[client.id].orEmpty(),
+                            isAdmin = state.isAdmin,
+                            isExporting = state.isExporting,
+                            onExportPdf = { viewModel.onExportClientPdf(client) },
                             onClick = { onNavigateToDetail(client.id) },
                         )
                     }
@@ -457,13 +478,13 @@ private fun SummaryDashboardRow(summary: ClientSummary) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SummaryKpiCard(
-                label = "Total Clients",
+                label = "Total Parties",
                 value = Formatters.formatInt(summary.totalClients),
                 valueColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             SummaryKpiCard(
-                label = "Lots Sent",
+                label = "Inward Than",
                 value = Formatters.formatInt(summary.totalLotsSent),
                 valueColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
@@ -474,13 +495,13 @@ private fun SummaryDashboardRow(summary: ClientSummary) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SummaryKpiCard(
-                label = "Lots Processed",
+                label = "Outward Than",
                 value = Formatters.formatInt(summary.totalLotsProcessed),
                 valueColor = StatusCompleted,
                 modifier = Modifier.weight(1f),
             )
             SummaryKpiCard(
-                label = "Lots Pending",
+                label = "Balance Than",
                 value = Formatters.formatInt(summary.totalLotsPending),
                 valueColor = StatusInProgress,
                 modifier = Modifier.weight(1f),
@@ -529,6 +550,10 @@ private fun SummaryKpiCard(
 @Composable
 private fun ClientListCard(
     client: ClientEntity,
+    qualityLots: List<ClientQualityLotEntity>,
+    isAdmin: Boolean,
+    isExporting: Boolean,
+    onExportPdf: () -> Unit,
     onClick: () -> Unit,
 ) {
     val status = client.derivedStatus
@@ -537,15 +562,17 @@ private fun ClientListCard(
         ClientStatus.IN_PROGRESS -> StatusInProgress
         ClientStatus.NOT_STARTED -> StatusNotStarted
     }
+    val balanceLabel = if (client.lotsSent > 0 && client.pendingLots == 0) {
+        "NIL"
+    } else {
+        Formatters.formatInt(client.pendingLots)
+    }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "${client.firmName}, ${client.personName}, sent ${client.lotsSent}, processed ${client.lotsProcessed}, pending ${client.pendingLots}"
-            },
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -571,8 +598,17 @@ private fun ClientListCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val subtitle = buildString {
+                        append(client.personName)
+                        append(" · ")
+                        append(formatDisplayDate(client.createdAt))
+                        if (client.lrNumber.isNotBlank()) {
+                            append(" · LR ")
+                            append(client.lrNumber)
+                        }
+                    }
                     Text(
-                        text = "${client.personName} · ${formatDisplayDate(client.createdAt)}",
+                        text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -583,10 +619,44 @@ private fun ClientListCard(
                 ClientStatusChip(status = status)
             }
 
-            Text(
-                text = "Sent ${Formatters.formatInt(client.lotsSent)} · Processed ${Formatters.formatInt(client.lotsProcessed)} · Pending ${Formatters.formatInt(client.pendingLots)}",
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Inward ${Formatters.formatInt(client.lotsSent)} · Outward ${Formatters.formatInt(client.lotsProcessed)} · Bal $balanceLabel",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isAdmin) {
+                    IconButton(
+                        onClick = onExportPdf,
+                        enabled = !isExporting,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PictureAsPdf,
+                            contentDescription = "Download confirmation PDF for ${client.firmName}",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            if (qualityLots.isNotEmpty()) {
+                val breakdownText = qualityLots.joinToString(" · ") { q ->
+                    val bal = if (q.lotsSent > 0 && q.pendingLots == 0) "NIL" else "${Formatters.formatInt(q.pendingLots)} bal"
+                    "${q.qualityName}: ${Formatters.formatInt(q.lotsProcessed)}/${Formatters.formatInt(q.lotsSent)} ($bal)"
+                }
+                Text(
+                    text = breakdownText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
             LinearProgressIndicator(
                 progress = { client.progressFraction },

@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   Factory,
+  FileDown,
   History,
   KeyRound,
   Lock,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   CsvExportResult,
+  PdfExportResult,
   observeClientSummary,
   observeClients,
 } from '../domain/clientUseCases';
@@ -28,6 +30,7 @@ import {
   getCompletionPercent,
   getLotsPending,
 } from '../types/models';
+import { downloadPdfFile } from '../utils/clientConfirmationPdf';
 import { downloadCsvFile, formatNumber, formatShortDate } from '../utils/format';
 import { ClientStatusBadge, getStatusBarClass } from './StatusIndicator';
 
@@ -42,6 +45,7 @@ interface ClientListScreenProps {
   onOpenAdminLogin: () => void;
   onOpenChangePin: () => void;
   onExportClientsCsv: () => CsvExportResult;
+  onExportClientPdf: (clientId: string) => PdfExportResult;
   onLogout: () => void;
 }
 
@@ -77,6 +81,7 @@ export function ClientListScreen({
   onOpenAdminLogin,
   onOpenChangePin,
   onExportClientsCsv,
+  onExportClientPdf,
   onLogout,
 }: ClientListScreenProps) {
   const [searchInput, setSearchInput] = useState(() => {
@@ -200,6 +205,17 @@ export function ClientListScreen({
     window.setTimeout(() => setFeedback(null), 3000);
   };
 
+  const handleExportClientPdf = (client: Client) => {
+    const result = onExportClientPdf(client.id);
+    if (result.ok) {
+      downloadPdfFile(result.pdfBytes, result.filename);
+      setFeedback(`Downloaded confirmation PDF for ${client.firmName}.`);
+    } else {
+      setFeedback(result.message);
+    }
+    window.setTimeout(() => setFeedback(null), 3200);
+  };
+
   return (
     <div className="relative h-full flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Android Material 3 Top App Bar */}
@@ -319,7 +335,7 @@ export function ClientListScreen({
         <section aria-label="Factory summary" className="grid grid-cols-2 gap-2.5">
           <article className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 flex flex-col justify-between gap-1">
             <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Total Clients
+              Total Parties
             </span>
             <span className="text-[22px] leading-7 font-bold text-light-on-surface dark:text-dark-on-surface font-mono tabular-nums">
               {formatNumber(summary.totalClients)}
@@ -328,7 +344,7 @@ export function ClientListScreen({
 
           <article className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 flex flex-col justify-between gap-1">
             <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Lots Sent
+              Inward Than
             </span>
             <span className="text-[22px] leading-7 font-bold text-light-primary dark:text-dark-primary font-mono tabular-nums">
               {formatNumber(summary.totalLotsSent)}
@@ -337,7 +353,7 @@ export function ClientListScreen({
 
           <article className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 flex flex-col justify-between gap-1">
             <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Lots Processed
+              Outward Than
             </span>
             <span className="text-[22px] leading-7 font-bold text-light-success dark:text-dark-success font-mono tabular-nums">
               {formatNumber(summary.totalLotsProcessed)}
@@ -346,7 +362,7 @@ export function ClientListScreen({
 
           <article className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 flex flex-col justify-between gap-1">
             <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Lots Pending
+              Balance Than
             </span>
             <span className="text-[22px] leading-7 font-bold text-light-warning dark:text-dark-warning font-mono tabular-nums">
               {formatNumber(summary.totalLotsPending)}
@@ -366,7 +382,7 @@ export function ClientListScreen({
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search firm or contact..."
+              placeholder="Search firm, contact, or LR..."
               className="min-h-[48px] w-full rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant pl-10 pr-3.5 py-2 text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary-container dark:focus:ring-dark-primary-container focus:outline-none"
             />
           </label>
@@ -473,37 +489,90 @@ export function ClientListScreen({
               const percent = getCompletionPercent(client);
 
               return (
-                <button
+                <article
                   key={client.id}
-                  type="button"
-                  onClick={() => onOpenClient(client.id)}
-                  className="text-left w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container active:scale-[0.99] transition-all duration-100 flex flex-col gap-2.5"
+                  className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors flex flex-col gap-2.5"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-col gap-0.5 min-w-0">
-                      <h2 className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
-                        {client.firmName}
-                      </h2>
-                      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {client.personName} ·{' '}
-                        <span className="tabular-nums">{formatShortDate(client.createdAt)}</span>
-                      </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenClient(client.id)}
+                    className="text-left w-full flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-lg"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <h2 className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
+                          {client.firmName}
+                        </h2>
+                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                          {client.personName} ·{' '}
+                          <span className="tabular-nums">{formatShortDate(client.createdAt)}</span>
+                          {client.lrNumber ? (
+                            <span className="font-mono text-light-primary dark:text-dark-primary">
+                              {' '}
+                              · LR {client.lrNumber}
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                      <ClientStatusBadge status={status} />
                     </div>
-                    <ClientStatusBadge status={status} />
+                  </button>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenClient(client.id)}
+                      className="text-left flex-1 min-w-0 text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface font-mono tabular-nums"
+                    >
+                      Inward {formatNumber(client.lotsSent)} · Outward{' '}
+                      {formatNumber(client.lotsProcessed)} · Bal{' '}
+                      {client.lotsSent > 0 && pending === 0 ? 'NIL' : formatNumber(pending)}
+                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => handleExportClientPdf(client)}
+                        aria-label={`Download confirmation PDF for ${client.firmName}`}
+                        title="Download confirmation PDF"
+                        className="w-10 h-10 rounded-full shrink-0 inline-flex items-center justify-center text-light-primary dark:text-dark-primary hover:bg-light-primary-container/60 dark:hover:bg-dark-primary-container/60 transition-colors"
+                      >
+                        <FileDown className="w-[18px] h-[18px]" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
 
-                  <p className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface font-mono tabular-nums">
-                    Sent {formatNumber(client.lotsSent)} · Processed{' '}
-                    {formatNumber(client.lotsProcessed)} · Pending {formatNumber(pending)}
-                  </p>
+                  {client.qualityLots && client.qualityLots.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenClient(client.id)}
+                      className="text-left text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono tabular-nums truncate"
+                    >
+                      {client.qualityLots
+                        .slice(0, 3)
+                        .map((q) => {
+                          const qBal = Math.max(0, q.lotsSent - q.lotsProcessed);
+                          const balLabel = q.lotsSent > 0 && qBal === 0 ? 'NIL' : `${formatNumber(qBal)} bal`;
+                          return `${q.qualityName}: ${formatNumber(q.lotsProcessed)}/${formatNumber(q.lotsSent)} (${balLabel})`;
+                        })
+                        .join(' · ')}
+                      {client.qualityLots.length > 3
+                        ? ` · +${client.qualityLots.length - 3} more`
+                        : ''}
+                    </button>
+                  )}
 
-                  <div className="w-full h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-highest overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => onOpenClient(client.id)}
+                    aria-label={`Open ${client.firmName} progress details`}
+                    className="w-full h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-highest overflow-hidden"
+                  >
                     <div
                       className={`h-full rounded-full transition-all duration-200 ${getStatusBarClass(status)}`}
                       style={{ width: `${percent}%` }}
                     />
-                  </div>
-                </button>
+                  </button>
+                </article>
               );
             })}
 

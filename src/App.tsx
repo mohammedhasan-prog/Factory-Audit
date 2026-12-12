@@ -8,13 +8,17 @@ import { ClientListScreen } from './components/ClientListScreen';
 import { AdminAuthSnapshot, adminAuthService } from './data/adminAuth';
 import { FactorySnapshot, factoryRepository } from './data/repository';
 import {
-  adjustLotsProcessedUseCase,
+  addQualityLotUseCase,
+  adjustQualityLotsProcessedUseCase,
   createClientUseCase,
   deleteClientUseCase,
   exportAuditLogCsvUseCase,
+  exportClientConfirmationPdfUseCase,
   exportClientsCsvUseCase,
-  setLotsProcessedUseCase,
-  setLotsSentUseCase,
+  recordInwardEntryUseCase,
+  recordOutwardEntryUseCase,
+  setQualityLotsProcessedUseCase,
+  setQualityLotsSentUseCase,
   updateClientUseCase,
 } from './domain/clientUseCases';
 import { AppRoute } from './types/models';
@@ -199,15 +203,51 @@ export default function App() {
               }
               return result;
             }}
-            onSetLotsProcessed={(newValue, note) =>
-              setLotsProcessedUseCase({ clientId: client.id, newValue, note })
+            onSetQualityLotsProcessed={(qualityLotId, newValue, note) =>
+              setQualityLotsProcessedUseCase({
+                clientId: client.id,
+                qualityLotId,
+                newValue,
+                note,
+              })
             }
-            onAdjustLotsProcessed={(delta, note) =>
-              adjustLotsProcessedUseCase({ clientId: client.id, delta, note })
+            onAdjustQualityLotsProcessed={(qualityLotId, delta, note) =>
+              adjustQualityLotsProcessedUseCase({
+                clientId: client.id,
+                qualityLotId,
+                delta,
+                note,
+              })
             }
-            onSetLotsSent={(newValue, note) =>
-              setLotsSentUseCase({ clientId: client.id, newValue, note })
+            onSetQualityLotsSent={(qualityLotId, newValue, note) =>
+              setQualityLotsSentUseCase({
+                clientId: client.id,
+                qualityLotId,
+                newValue,
+                note,
+              })
             }
+            onAddQualityLot={(qualityName, lotsSent, note) =>
+              addQualityLotUseCase({
+                clientId: client.id,
+                qualityName,
+                lotsSent,
+                note,
+              })
+            }
+            onRecordInwardEntry={(params) =>
+              recordInwardEntryUseCase({
+                clientId: client.id,
+                ...params,
+              })
+            }
+            onRecordOutwardEntry={(params) =>
+              recordOutwardEntryUseCase({
+                clientId: client.id,
+                ...params,
+              })
+            }
+            onExportConfirmationPdf={() => exportClientConfirmationPdfUseCase(client.id)}
           />
         );
       }
@@ -225,6 +265,7 @@ export default function App() {
         onOpenAdminLogin={() => navigate({ name: 'AdminLogin' })}
         onOpenChangePin={() => navigate({ name: 'ChangePin' })}
         onExportClientsCsv={() => exportClientsCsvUseCase()}
+        onExportClientPdf={(clientId) => exportClientConfirmationPdfUseCase(clientId)}
         onLogout={() => adminAuthService.logout()}
       />
     );
