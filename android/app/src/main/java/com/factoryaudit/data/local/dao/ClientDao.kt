@@ -14,7 +14,7 @@ import com.factoryaudit.data.local.entity.LedgerEntryEntity
 import com.factoryaudit.data.local.entity.LedgerEntryType
 import com.factoryaudit.domain.model.LotRules
 import com.factoryaudit.domain.model.LotUpdateResult
-import com.factoryaudit.domain.model.LotViolation
+import com.factoryaudit.domain.model.LotRuleViolation
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -216,13 +216,13 @@ interface ClientDao {
         val cleanMarka = marka.trim()
         if (cleanMarka.isEmpty()) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_SENT,
                 "Marka / Quality is required.",
             )
         }
         if (than <= 0) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_SENT,
                 "Than count must be greater than 0.",
             )
         }
@@ -320,34 +320,34 @@ interface ClientDao {
         val cleanChallan = challanNumber.trim()
         if (cleanChallan.isEmpty()) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_PROCESSED,
                 "Challan number (CH. NO.) is required.",
             )
         }
         val cleanMarka = marka.trim()
         if (cleanMarka.isEmpty()) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_PROCESSED,
                 "Select a Marka / Quality.",
             )
         }
         if (than <= 0) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_PROCESSED,
                 "Than count must be greater than 0.",
             )
         }
 
         val quality = getQualityLotByNameForClient(clientId, cleanMarka)
             ?: return LotUpdateResult.RuleViolation(
-                LotViolation.EXCEEDS_LOTS_SENT,
+                LotRuleViolation.EXCEEDS_LOTS_SENT,
                 "No inward stock found for Marka \"$cleanMarka\".",
             )
 
         val availableBalance = quality.lotsSent - quality.lotsProcessed
         if (than > availableBalance) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.EXCEEDS_LOTS_SENT,
+                LotRuleViolation.EXCEEDS_LOTS_SENT,
                 "Only $availableBalance Than balance left for ${quality.qualityName}.",
             )
         }
@@ -565,19 +565,19 @@ interface ClientDao {
         val cleanQuality = qualityName.trim()
         if (cleanQuality.isEmpty()) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_SENT,
                 "Quality name is required.",
             )
         }
         if (lotsSent < 0) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_SENT,
                 "Lots sent cannot be negative.",
             )
         }
         if (existsQualityNameForClient(clientId, cleanQuality)) {
             return LotUpdateResult.RuleViolation(
-                LotViolation.NEGATIVE_VALUE,
+                LotRuleViolation.NEGATIVE_SENT,
                 "Quality \"$cleanQuality\" already exists for this client.",
             )
         }
