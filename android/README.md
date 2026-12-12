@@ -65,7 +65,24 @@
 ## Build Commands
 
 ```bash
-# Build signed/minified release APK or App Bundle
+# Build signed/minified release APK or App Bundle locally
 ./gradlew assembleRelease
 ./gradlew bundleRelease
 ```
+
+## Cloud APK Build (GitHub Actions — No Android Studio Needed)
+
+This repository includes `.github/workflows/build-android-apk.yml`, which compiles the Android app in the cloud on every push to `main` (or manually from the **Actions** tab):
+
+1. Push this project to a GitHub repository.
+2. Open the **Actions** tab → **Build Factory Audit Android APK** → click the latest run (or **Run workflow**).
+3. Under **Artifacts**, download **`FactoryAudit-installable-apk`** to install directly on your Android device.
+
+### Optional: Signed Play Store Release Builds
+To automatically produce a Play Store–ready signed APK & AAB (`FactoryAudit-release-signed`), add these four repository secrets in GitHub (**Settings → Secrets and variables → Actions**):
+
+- `ANDROID_KEYSTORE_BASE64` — base64-encoded `.jks` keystore file (`base64 -w 0 release.jks`)
+- `ANDROID_KEYSTORE_PASSWORD` — keystore password
+- `ANDROID_KEY_ALIAS` — key alias
+- `ANDROID_KEY_PASSWORD` — key password
+
