@@ -52,7 +52,6 @@ class CreateClient @Inject constructor(
     suspend operator fun invoke(
         firmName: String,
         personName: String,
-        lrNumber: String = "",
         createdAt: Long,
         qualityLots: List<QualityLotDraft>,
     ): ClientMutationResult<ClientEntity> {
@@ -62,25 +61,23 @@ class CreateClient @Inject constructor(
 
         val cleanFirm = firmName.trim()
         val cleanPerson = personName.trim()
-        val cleanLr = lrNumber.trim()
 
         val rowErrors = mutableMapOf<Int, QualityLotRowError>()
         val parsedRows = mutableListOf<Triple<String, Int, String>>() // (marka, than, lrNumber)
 
         var qualitiesGeneralError: String? = null
         if (qualityLots.isEmpty()) {
-            qualitiesGeneralError = "Add at least one Marka / inward entry."
+            qualitiesGeneralError = "Add at least one inward LR / Opening Stock entry."
         } else {
             qualityLots.forEachIndexed { index, draft ->
                 val cleanQuality = draft.qualityName.trim()
                 val parsedCount = draft.lotsSentInput.trim().toIntOrNull()
-                val rowLr = draft.lrNumber.trim().ifEmpty {
-                    cleanLr.ifEmpty { "Opening stock" }
-                }
+                val rawLr = draft.lrNumber.trim()
+                val rowLr = rawLr.ifEmpty { "Opening stock" }
 
                 val nameError = if (cleanQuality.isEmpty()) "Marka / quality is required." else null
-                val countError = if (parsedCount == null || parsedCount < 0) {
-                    "Enter whole number (0+)."
+                val countError = if (parsedCount == null || parsedCount <= 0) {
+                    "Enter Than > 0."
                 } else {
                     null
                 }
@@ -119,24 +116,22 @@ class CreateClient @Inject constructor(
         // Group identical Markas (case-insensitive) into quality stock buckets while keeping every LR row in ledger
         val groupedMarkaTotals = linkedMapOf<String, Pair<String, Int>>()
         val ledgerEntries = mutableListOf<LedgerEntryEntity>()
-        parsedRows.forEach { (marka, than, rowLr) ->
+        parsedRows.forEachIndexed { idx, (marka, than, rowLr) ->
             val key = marka.lowercase(Locale.ROOT)
             val existing = groupedMarkaTotals[key]
             val canonicalMarka = existing?.first ?: marka
             groupedMarkaTotals[key] = canonicalMarka to ((existing?.second ?: 0) + than)
-            if (than > 0) {
-                ledgerEntries += LedgerEntryEntity(
-                    id = UUID.randomUUID().toString(),
-                    clientId = clientId,
-                    entryType = LedgerEntryType.INWARD,
-                    entryDate = createdAt,
-                    refNumber = rowLr,
-                    marka = canonicalMarka,
-                    than = than,
-                    note = null,
-                    createdAt = now,
-                )
-            }
+            ledgerEntries += LedgerEntryEntity(
+                id = UUID.randomUUID().toString(),
+                clientId = clientId,
+                entryType = LedgerEntryType.INWARD,
+                entryDate = createdAt,
+                refNumber = rowLr,
+                marka = canonicalMarka,
+                than = than,
+                note = null,
+                createdAt = now + idx,
+            )
         }
 
         val totalSent = groupedMarkaTotals.values.sumOf { it.second }
@@ -151,21 +146,26 @@ class CreateClient @Inject constructor(
                 updatedAt = now,
             )
         }
-        val firstRowLr = parsedRows.firstOrNull { !it.third.equals("Opening stock", ignoreCase = true) }?.third.orEmpty()
-        val effectiveClientLr = cleanLr.ifEmpty { firstRowLr }
+        val derivedClientLr = parsedRows
+            .asSequence()
+            .map { it.third.trim() }
+            .filter { it.isNotEmpty() && !it.equals("Opening stock", ignoreCase = true) }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .joinToString(", ")
+            .let { if (it.length > 120) it.take(117) + "..." else it }
 
         val entity = ClientEntity(
             id = clientId,
             firmName = cleanFirm,
             personName = cleanPerson,
-            lrNumber = effectiveClientLr,
+            lrNumber = derivedClientLr,
             createdAt = createdAt,
             lotsSent = totalSent,
             lotsProcessed = 0,
             isDeleted = false,
             updatedAt = now,
         )
-        val lrSuffix = if (effectiveClientLr.isNotEmpty()) " · LR: $effectiveClientLr" else ""
+        val lrSuffix = if (derivedClientLr.isNotEmpty()) " · LR: $derivedClientLr" else ""
         clientRepository.createClient(
             client = entity,
             qualityLots = qualityEntities,
@@ -184,7 +184,6 @@ class UpdateClient @Inject constructor(
         clientId: String,
         firmName: String,
         personName: String,
-        lrNumber: String = "",
         createdAt: Long,
     ): ClientMutationResult<ClientEntity> {
         if (!adminAuthRepository.isAdmin.value) {
@@ -196,7 +195,6 @@ class UpdateClient @Inject constructor(
 
         val cleanFirm = firmName.trim()
         val cleanPerson = personName.trim()
-        val cleanLr = lrNumber.trim()
         val errors = ClientValidationErrors(
             firmNameError = if (cleanFirm.isEmpty()) "Firm name is required." else null,
             personNameError = if (cleanPerson.isEmpty()) "Person name is required." else null,
@@ -223,10 +221,6 @@ class UpdateClient @Inject constructor(
             oldParts += "Person: ${existing.personName}"
             newParts += "Person: $cleanPerson"
         }
-        if (existing.lrNumber != cleanLr) {
-            oldParts += "LR: ${existing.lrNumber.ifEmpty { "-" }}"
-            newParts += "LR: ${cleanLr.ifEmpty { "-" }}"
-        }
         val oldDate = formatAuditDate(existing.createdAt)
         val newDate = formatAuditDate(createdAt)
         if (oldDate != newDate) {
@@ -237,7 +231,6 @@ class UpdateClient @Inject constructor(
         val updated = existing.copy(
             firmName = cleanFirm,
             personName = cleanPerson,
-            lrNumber = cleanLr,
             createdAt = createdAt,
         )
         if (oldParts.isNotEmpty()) {

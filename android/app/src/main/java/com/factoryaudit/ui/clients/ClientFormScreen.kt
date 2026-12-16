@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -151,7 +150,7 @@ fun ClientFormScreen(
                     value = state.firmName,
                     onValueChange = viewModel::onFirmNameChanged,
                     label = { Text("Firm name *") },
-                    placeholder = { Text("e.g. Sharma Textiles") },
+                    placeholder = { Text("e.g. Chudigar Enterprise") },
                     isError = state.firmNameError != null,
                     supportingText = state.firmNameError?.let { msg -> { Text(msg) } },
                     singleLine = true,
@@ -166,18 +165,6 @@ fun ClientFormScreen(
                     placeholder = { Text("e.g. Rajesh Sharma") },
                     isError = state.personNameError != null,
                     supportingText = state.personNameError?.let { msg -> { Text(msg) } },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                OutlinedTextField(
-                    value = state.lrNumber,
-                    onValueChange = viewModel::onLrNumberChanged,
-                    label = { Text("LR number (Transport tracking ID)") },
-                    placeholder = { Text("e.g. LR-2026-4821") },
-                    supportingText = { Text("Lorry Receipt / transport tracking number (optional)") },
-                    leadingIcon = { Icon(Icons.Default.LocalShipping, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -199,25 +186,31 @@ fun ClientFormScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Initial Inward / Opening Stock rows (create mode only; subsequent Inward LR & Outward Challan entries happen in Party Register)
-                if (!state.isEditing) {
+                if (state.isEditing) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Inward L.R. and Outward Challan entries are managed directly in the Party Register (Khata) on the Client Detail screen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Initial Inward / Opening Stock *",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = "Enter opening stock or initial LR entries with Marka (quality) and Than count.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                        Column {
+                            Text(
+                                text = "Initial Inward / Opening Stock *",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = "Enter Opening Stock or each L.R. No. with Marka and Than count.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
 
                         if (state.qualitiesError != null) {
@@ -292,37 +285,43 @@ fun ClientFormScreen(
                                     OutlinedTextField(
                                         value = row.lrNumber,
                                         onValueChange = { viewModel.onQualityLrChanged(index, it) },
-                                        label = { Text("L.R. No. / Ref (optional)") },
-                                        placeholder = { Text("e.g. Opening stock, 389444 x 8") },
+                                        label = { Text("L.R. No. / Ref (blank = Opening stock)") },
+                                        placeholder = { Text("e.g. 389444 or Opening stock") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
-                                    OutlinedTextField(
-                                        value = row.qualityName,
-                                        onValueChange = { viewModel.onQualityNameChanged(index, it) },
-                                        label = { Text("Marka / Quality *") },
-                                        placeholder = { Text("e.g. CEP, Ali, 40s Cotton") },
-                                        isError = row.qualityNameError != null,
-                                        supportingText = row.qualityNameError?.let { msg -> { Text(msg) } },
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
+                                    Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                    )
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        OutlinedTextField(
+                                            value = row.qualityName,
+                                            onValueChange = { viewModel.onQualityNameChanged(index, it) },
+                                            label = { Text("Marka / Quality *") },
+                                            placeholder = { Text("e.g. CEP, Ali") },
+                                            isError = row.qualityNameError != null,
+                                            supportingText = row.qualityNameError?.let { msg -> { Text(msg) } },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f),
+                                        )
 
-                                    OutlinedTextField(
-                                        value = row.lotsSentInput,
-                                        onValueChange = { viewModel.onQualityLotsSentChanged(index, it) },
-                                        label = { Text("Than (Lots received) *") },
-                                        placeholder = { Text("e.g. 96, 140") },
-                                        isError = row.lotsSentError != null,
-                                        supportingText = row.lotsSentError?.let { msg -> { Text(msg) } },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                        OutlinedTextField(
+                                            value = row.lotsSentInput,
+                                            onValueChange = { viewModel.onQualityLotsSentChanged(index, it) },
+                                            label = { Text("Than *") },
+                                            placeholder = { Text("96") },
+                                            isError = row.lotsSentError != null,
+                                            supportingText = row.lotsSentError?.let { msg -> { Text(msg) } },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.width(116.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

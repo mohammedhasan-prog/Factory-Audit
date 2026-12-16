@@ -646,7 +646,7 @@ private fun ClientListCard(
 
             if (qualityLots.isNotEmpty()) {
                 val breakdownText = qualityLots.joinToString(" · ") { q ->
-                    val bal = if (q.lotsSent > 0 && q.pendingLots == 0) "NIL" else "${Formatters.formatInt(q.pendingLots)} bal"
+                    val bal = if (q.lotsSent > 0 && q.pendingLots == 0) "NIL" else "${Formatters.formatInt(q.pendingLots)} Than"
                     "${q.qualityName}: ${Formatters.formatInt(q.lotsProcessed)}/${Formatters.formatInt(q.lotsSent)} ($bal)"
                 }
                 Text(

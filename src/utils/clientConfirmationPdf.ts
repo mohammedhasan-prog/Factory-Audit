@@ -366,8 +366,26 @@ export function buildClientConfirmationPdfBytes(
   }
   y += 28;
 
-  // 3a. Two-Column Party Ledger Register (Inward LR | Outward Challan)
+  // 3a. Two-Column Party Ledger Register (Inward LR | Outward Challan + Running BAL.)
   const ledgerEntries = client.ledgerEntries ?? [];
+  const chronologicalEntries = [...ledgerEntries].sort(
+    (a, b) =>
+      a.date - b.date ||
+      (a.type === LedgerEntryType.INWARD ? 0 : 1) -
+        (b.type === LedgerEntryType.INWARD ? 0 : 1) ||
+      a.createdAt - b.createdAt,
+  );
+  const runningBalanceByOutwardId = new Map<string, number>();
+  let runningBal = 0;
+  for (const entry of chronologicalEntries) {
+    if (entry.type === LedgerEntryType.INWARD) {
+      runningBal += entry.than;
+    } else {
+      runningBal -= entry.than;
+      runningBalanceByOutwardId.set(entry.id, Math.max(0, runningBal));
+    }
+  }
+
   const inwardRows = ledgerEntries
     .filter((e) => e.type === LedgerEntryType.INWARD)
     .sort((a, b) => a.date - b.date || a.createdAt - b.createdAt);
@@ -387,15 +405,21 @@ export function buildClientConfirmationPdfBytes(
     );
     y += 10;
 
-    const halfWidth = CONTENT_WIDTH / 2;
-    const midX = MARGIN_X + halfWidth;
-    const dateW = 50;
-    const refW = 104;
-    const markaW = 60;
+    const halfWidthLeft = 248;
+    const halfWidthRight = CONTENT_WIDTH - halfWidthLeft;
+    const midX = MARGIN_X + halfWidthLeft;
+    const inDateW = 44;
+    const inRefW = 98;
+    const inMarkaW = 58;
+
+    const outDateW = 44;
+    const outRefW = 82;
+    const outMarkaW = 56;
+    const outBalW = 48;
 
     const drawLedgerHeader = () => {
-      page.fillRect(MARGIN_X, y, halfWidth, 18, NAVY);
-      page.fillRect(midX, y, halfWidth, 18, TEAL_OUTWARD);
+      page.fillRect(MARGIN_X, y, halfWidthLeft, 18, NAVY);
+      page.fillRect(midX, y, halfWidthRight, 18, TEAL_OUTWARD);
       page.text('INWARD (MAAL AAYA / L.R.)', MARGIN_X + 6, y + 12, 8, WHITE, { bold: true });
       page.text('OUTWARD (CHALLAN DISPATCH)', midX + 6, y + 12, 8, WHITE, { bold: true });
       y += 18;
@@ -406,19 +430,26 @@ export function buildClientConfirmationPdfBytes(
 
       let lx = MARGIN_X + 4;
       page.text('DATE', lx, y + 12, 7.5, NAVY, { bold: true });
-      lx += dateW;
+      lx += inDateW;
       page.text('L.R. NO.', lx, y + 12, 7.5, NAVY, { bold: true });
-      lx += refW;
+      lx += inRefW;
       page.text('MARKA', lx, y + 12, 7.5, NAVY, { bold: true });
       page.text('THAN', midX - 5, y + 12, 7.5, NAVY, { bold: true, align: 'right' });
 
       let rx = midX + 5;
       page.text('DATE', rx, y + 12, 7.5, NAVY, { bold: true });
-      rx += dateW;
+      rx += outDateW;
       page.text('CH. NO.', rx, y + 12, 7.5, NAVY, { bold: true });
-      rx += refW;
+      rx += outRefW;
       page.text('MARKA', rx, y + 12, 7.5, NAVY, { bold: true });
-      page.text('THAN', PAGE_WIDTH - MARGIN_X - 5, y + 12, 7.5, NAVY, { bold: true, align: 'right' });
+      page.text('THAN', PAGE_WIDTH - MARGIN_X - outBalW - 5, y + 12, 7.5, NAVY, {
+        bold: true,
+        align: 'right',
+      });
+      page.text('BAL.', PAGE_WIDTH - MARGIN_X - 5, y + 12, 7.5, NAVY, {
+        bold: true,
+        align: 'right',
+      });
       y += 18;
     };
 
@@ -429,12 +460,18 @@ export function buildClientConfirmationPdfBytes(
       const inRow = inwardRows[i];
       const outRow = outwardRows[i];
 
-      const inRefLines = inRow ? wrapText(inRow.refNumber || '-', 8, refW - 6) : [];
-      const inMarkaLines = inRow ? wrapText(inRow.marka, 8, markaW - 6) : [];
-      const outRefLines = outRow ? wrapText(outRow.refNumber || '-', 8, refW - 6) : [];
-      const outMarkaLines = outRow ? wrapText(outRow.marka, 8, markaW - 6) : [];
+      const inRefLines = inRow ? wrapText(inRow.refNumber || '-', 8, inRefW - 6) : [];
+      const inMarkaLines = inRow ? wrapText(inRow.marka, 8, inMarkaW - 6) : [];
+      const outRefLines = outRow ? wrapText(outRow.refNumber || '-', 8, outRefW - 6) : [];
+      const outMarkaLines = outRow ? wrapText(outRow.marka, 8, outMarkaW - 6) : [];
 
-      const maxLines = Math.max(1, inRefLines.length, inMarkaLines.length, outRefLines.length, outMarkaLines.length);
+      const maxLines = Math.max(
+        1,
+        inRefLines.length,
+        inMarkaLines.length,
+        outRefLines.length,
+        outMarkaLines.length,
+      );
       const rowH = maxLines * 11 + 9;
 
       if (y + rowH > PAGE_HEIGHT - BOTTOM_LIMIT) {
@@ -454,13 +491,13 @@ export function buildClientConfirmationPdfBytes(
       if (inRow) {
         let lx = MARGIN_X + 4;
         page.text(formatShortRegisterDate(inRow.date), lx, y + 12, 8, SLATE);
-        lx += dateW;
+        lx += inDateW;
         let ly = y + 12;
         for (const line of inRefLines) {
           page.text(line, lx, ly, 8, SLATE);
           ly += 11;
         }
-        lx += refW;
+        lx += inRefW;
         ly = y + 12;
         for (const line of inMarkaLines) {
           page.text(line, lx, ly, 8, SLATE);
@@ -472,22 +509,31 @@ export function buildClientConfirmationPdfBytes(
       if (outRow) {
         let rx = midX + 5;
         page.text(formatShortRegisterDate(outRow.date), rx, y + 12, 8, SLATE);
-        rx += dateW;
+        rx += outDateW;
         let ry = y + 12;
         for (const line of outRefLines) {
           page.text(line, rx, ry, 8, SLATE);
           ry += 11;
         }
-        rx += refW;
+        rx += outRefW;
         ry = y + 12;
         for (const line of outMarkaLines) {
           page.text(line, rx, ry, 8, SLATE);
           ry += 11;
         }
-        page.text(formatNumber(outRow.than), PAGE_WIDTH - MARGIN_X - 5, y + 12, 8, GREEN, {
+        page.text(formatNumber(outRow.than), PAGE_WIDTH - MARGIN_X - outBalW - 5, y + 12, 8, GREEN, {
           bold: true,
           align: 'right',
         });
+        const balVal = runningBalanceByOutwardId.get(outRow.id) ?? 0;
+        page.text(
+          balVal === 0 ? 'NIL' : formatNumber(balVal),
+          PAGE_WIDTH - MARGIN_X - 5,
+          y + 12,
+          8,
+          balVal === 0 ? GREEN : AMBER,
+          { bold: true, align: 'right' },
+        );
       }
 
       y += rowH;

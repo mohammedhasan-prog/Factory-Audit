@@ -43,7 +43,7 @@ export type ClientMutationResult<T = Client> =
   | { ok: false; reason: 'VALIDATION'; errors: ClientValidationErrors };
 
 /**
- * ObserveClients(query, sort): filters active clients by firm or person name
+ * ObserveClients(query, sort): filters active clients by firm, contact person, LR, or Marka
  * and sorts by Name A-Z, Newest first, or Most pending first.
  */
 export function observeClients(
@@ -107,9 +107,12 @@ export function observeClientSummary(clients: Client[]): ClientSummary {
 export interface CreateClientParams {
   firmName: string;
   personName: string;
-  lrNumber?: string;
   createdAt: number;
-  qualityLots: Array<{ qualityName: string; lotsSentRaw: string | number; lrNumber?: string }>;
+  qualityLots: Array<{
+    qualityName: string;
+    lotsSentRaw: string | number;
+    lrNumber?: string;
+  }>;
 }
 
 export function createClientUseCase(
@@ -139,10 +142,10 @@ export function createClientUseCase(
   }
 
   const rowErrors: Record<number, QualityLotRowError> = {};
-  const validatedQualities: Array<{ qualityName: string; lotsSent: number; lrNumber?: string }> = [];
+  const validatedQualities: Array<{ qualityName: string; lotsSent: number; lrNumber: string }> = [];
 
   if (!params.qualityLots || params.qualityLots.length === 0) {
-    errors.qualitiesGeneral = 'Add at least one inward / Marka entry.';
+    errors.qualitiesGeneral = 'Add at least one inward LR / Opening Stock entry.';
   } else {
     params.qualityLots.forEach((row, index) => {
       const qName = row.qualityName.trim();
@@ -154,17 +157,19 @@ export function createClientUseCase(
         err.qualityName = 'Enter a Marka / quality name.';
       }
 
-      if (!Number.isInteger(parsedLots) || parsedLots < 0) {
-        err.lotsSent = 'Enter 0 or more.';
+      if (!Number.isInteger(parsedLots) || parsedLots <= 0) {
+        err.lotsSent = 'Enter Than > 0.';
       }
 
       if (err.qualityName || err.lotsSent) {
         rowErrors[index] = err;
       } else {
+        const formattedLr = (row.lrNumber ?? '').trim() || 'Opening stock';
+
         validatedQualities.push({
           qualityName: qName,
           lotsSent: parsedLots,
-          lrNumber: row.lrNumber?.trim() || '',
+          lrNumber: formattedLr,
         });
       }
     });
@@ -191,7 +196,6 @@ export function createClientUseCase(
   const created = deps.store.insertClientWithAudit({
     firmName,
     personName,
-    lrNumber: (params.lrNumber ?? '').trim(),
     createdAt: params.createdAt,
     qualityLots: validatedQualities,
   });
@@ -203,7 +207,6 @@ export interface UpdateClientParams {
   id: string;
   firmName: string;
   personName: string;
-  lrNumber?: string;
   createdAt: number;
 }
 
@@ -260,7 +263,6 @@ export function updateClientUseCase(
     id: params.id,
     firmName,
     personName,
-    lrNumber: (params.lrNumber ?? '').trim(),
     createdAt: params.createdAt,
   });
 
@@ -295,145 +297,6 @@ export function deleteClientUseCase(
   return { ok: true, value: undefined };
 }
 
-export function setLotsProcessedUseCase(
-  params: { clientId: string; newValue: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to update processed lots.',
-    };
-  }
-  return deps.store.setLotsProcessedWithAudit(params.clientId, params.newValue, params.note);
-}
-
-export function adjustLotsProcessedUseCase(
-  params: { clientId: string; delta: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to adjust processed lots.',
-    };
-  }
-  return deps.store.adjustLotsProcessedWithAudit(params.clientId, params.delta, params.note);
-}
-
-export function setLotsSentUseCase(
-  params: { clientId: string; newValue: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to update lots sent.',
-    };
-  }
-  return deps.store.setLotsSentWithAudit(params.clientId, params.newValue, params.note);
-}
-
-export function setQualityLotsProcessedUseCase(
-  params: { clientId: string; qualityLotId: string; newValue: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to update processed lots.',
-    };
-  }
-  return deps.store.setQualityLotsProcessedWithAudit(
-    params.clientId,
-    params.qualityLotId,
-    params.newValue,
-    params.note,
-  );
-}
-
-export function adjustQualityLotsProcessedUseCase(
-  params: { clientId: string; qualityLotId: string; delta: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to adjust processed lots.',
-    };
-  }
-  return deps.store.adjustQualityLotsProcessedWithAudit(
-    params.clientId,
-    params.qualityLotId,
-    params.delta,
-    params.note,
-  );
-}
-
-export function setQualityLotsSentUseCase(
-  params: { clientId: string; qualityLotId: string; newValue: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to update lots sent.',
-    };
-  }
-  return deps.store.setQualityLotsSentWithAudit(
-    params.clientId,
-    params.qualityLotId,
-    params.newValue,
-    params.note,
-  );
-}
-
-export function addQualityLotUseCase(
-  params: { clientId: string; qualityName: string; lotsSent: number; note?: string | null },
-  deps: { store: ClientStore; auth: AdminGate } = {
-    store: factoryRepository,
-    auth: adminAuthService,
-  },
-): LotUpdateResult {
-  if (!deps.auth.isAdminSession()) {
-    return {
-      ok: false,
-      reason: 'UNAUTHORIZED',
-      message: 'Admin login is required to add a quality lot.',
-    };
-  }
-  return deps.store.addQualityLotWithAudit(
-    params.clientId,
-    params.qualityName,
-    params.lotsSent,
-    params.note,
-  );
-}
-
 export function recordInwardEntryUseCase(
   params: {
     clientId: string;
@@ -457,6 +320,39 @@ export function recordInwardEntryUseCase(
   }
   return deps.store.recordInwardEntryWithAudit(
     params.clientId,
+    params.entryDate,
+    params.lrNumber,
+    params.marka,
+    params.than,
+    params.note,
+  );
+}
+
+export function updateInwardEntryUseCase(
+  params: {
+    clientId: string;
+    entryId: string;
+    entryDate: number;
+    lrNumber: string;
+    marka: string;
+    than: number;
+    note?: string | null;
+  },
+  deps: { store: ClientStore; auth: AdminGate } = {
+    store: factoryRepository,
+    auth: adminAuthService,
+  },
+): LotUpdateResult {
+  if (!deps.auth.isAdminSession()) {
+    return {
+      ok: false,
+      reason: 'UNAUTHORIZED',
+      message: 'Admin login is required to edit inward LR entries.',
+    };
+  }
+  return deps.store.updateInwardEntryWithAudit(
+    params.clientId,
+    params.entryId,
     params.entryDate,
     params.lrNumber,
     params.marka,
@@ -494,6 +390,56 @@ export function recordOutwardEntryUseCase(
     params.than,
     params.note,
   );
+}
+
+export function updateOutwardEntryUseCase(
+  params: {
+    clientId: string;
+    entryId: string;
+    entryDate: number;
+    challanNumber: string;
+    marka: string;
+    than: number;
+    note?: string | null;
+  },
+  deps: { store: ClientStore; auth: AdminGate } = {
+    store: factoryRepository,
+    auth: adminAuthService,
+  },
+): LotUpdateResult {
+  if (!deps.auth.isAdminSession()) {
+    return {
+      ok: false,
+      reason: 'UNAUTHORIZED',
+      message: 'Admin login is required to edit outward challans.',
+    };
+  }
+  return deps.store.updateOutwardEntryWithAudit(
+    params.clientId,
+    params.entryId,
+    params.entryDate,
+    params.challanNumber,
+    params.marka,
+    params.than,
+    params.note,
+  );
+}
+
+export function deleteLedgerEntryUseCase(
+  params: { clientId: string; entryId: string },
+  deps: { store: ClientStore; auth: AdminGate } = {
+    store: factoryRepository,
+    auth: adminAuthService,
+  },
+): LotUpdateResult {
+  if (!deps.auth.isAdminSession()) {
+    return {
+      ok: false,
+      reason: 'UNAUTHORIZED',
+      message: 'Admin login is required to delete register entries.',
+    };
+  }
+  return deps.store.deleteLedgerEntryWithAudit(params.clientId, params.entryId);
 }
 
 export type CsvExportResult =

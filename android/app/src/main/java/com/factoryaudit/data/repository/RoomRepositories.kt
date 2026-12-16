@@ -151,91 +151,6 @@ class RoomClientRepository @Inject constructor(
         clientDao.updateClientWithAudit(stamped, audit)
     }
 
-    override suspend fun setLotsProcessed(
-        clientId: String,
-        newValue: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.setLotsProcessedInTransaction(
-        clientId = clientId,
-        newValue = newValue,
-        note = note,
-        now = clock(),
-    )
-
-    override suspend fun adjustLotsProcessed(
-        clientId: String,
-        delta: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.adjustLotsProcessedInTransaction(
-        clientId = clientId,
-        delta = delta,
-        note = note,
-        now = clock(),
-    )
-
-    override suspend fun setLotsSent(
-        clientId: String,
-        newValue: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.setLotsSentInTransaction(
-        clientId = clientId,
-        newValue = newValue,
-        note = note,
-        now = clock(),
-    )
-
-    override suspend fun setQualityLotsProcessed(
-        clientId: String,
-        qualityLotId: String,
-        newValue: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.setQualityLotsProcessedInTransaction(
-        clientId = clientId,
-        qualityLotId = qualityLotId,
-        newValue = newValue,
-        note = note,
-        now = clock(),
-    )
-
-    override suspend fun adjustQualityLotsProcessed(
-        clientId: String,
-        qualityLotId: String,
-        delta: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.adjustQualityLotsProcessedInTransaction(
-        clientId = clientId,
-        qualityLotId = qualityLotId,
-        delta = delta,
-        note = note,
-        now = clock(),
-    )
-
-    override suspend fun setQualityLotsSent(
-        clientId: String,
-        qualityLotId: String,
-        newValue: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.setQualityLotsSentInTransaction(
-        clientId = clientId,
-        qualityLotId = qualityLotId,
-        newValue = newValue,
-        note = note,
-        now = clock(),
-    )
-
-    override suspend fun addQualityLot(
-        clientId: String,
-        qualityName: String,
-        lotsSent: Int,
-        note: String?,
-    ): LotUpdateResult = clientDao.addQualityLotInTransaction(
-        clientId = clientId,
-        qualityName = qualityName,
-        lotsSent = lotsSent,
-        note = note,
-        now = clock(),
-    )
-
     override suspend fun recordInwardEntry(
         clientId: String,
         entryDate: Long,
@@ -245,6 +160,25 @@ class RoomClientRepository @Inject constructor(
         note: String?,
     ): LotUpdateResult = clientDao.recordInwardEntryInTransaction(
         clientId = clientId,
+        entryDate = entryDate,
+        lrNumber = lrNumber,
+        marka = marka,
+        than = than,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun updateInwardEntry(
+        clientId: String,
+        entryId: String,
+        entryDate: Long,
+        lrNumber: String,
+        marka: String,
+        than: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.updateInwardEntryInTransaction(
+        clientId = clientId,
+        entryId = entryId,
         entryDate = entryDate,
         lrNumber = lrNumber,
         marka = marka,
@@ -267,6 +201,34 @@ class RoomClientRepository @Inject constructor(
         marka = marka,
         than = than,
         note = note,
+        now = clock(),
+    )
+
+    override suspend fun updateOutwardEntry(
+        clientId: String,
+        entryId: String,
+        entryDate: Long,
+        challanNumber: String,
+        marka: String,
+        than: Int,
+        note: String?,
+    ): LotUpdateResult = clientDao.updateOutwardEntryInTransaction(
+        clientId = clientId,
+        entryId = entryId,
+        entryDate = entryDate,
+        challanNumber = challanNumber,
+        marka = marka,
+        than = than,
+        note = note,
+        now = clock(),
+    )
+
+    override suspend fun deleteLedgerEntry(
+        clientId: String,
+        entryId: String,
+    ): LotUpdateResult = clientDao.deleteLedgerEntryInTransaction(
+        clientId = clientId,
+        entryId = entryId,
         now = clock(),
     )
 

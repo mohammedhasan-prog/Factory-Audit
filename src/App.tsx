@@ -8,18 +8,17 @@ import { ClientListScreen } from './components/ClientListScreen';
 import { AdminAuthSnapshot, adminAuthService } from './data/adminAuth';
 import { FactorySnapshot, factoryRepository } from './data/repository';
 import {
-  addQualityLotUseCase,
-  adjustQualityLotsProcessedUseCase,
   createClientUseCase,
   deleteClientUseCase,
+  deleteLedgerEntryUseCase,
   exportAuditLogCsvUseCase,
   exportClientConfirmationPdfUseCase,
   exportClientsCsvUseCase,
   recordInwardEntryUseCase,
   recordOutwardEntryUseCase,
-  setQualityLotsProcessedUseCase,
-  setQualityLotsSentUseCase,
   updateClientUseCase,
+  updateInwardEntryUseCase,
+  updateOutwardEntryUseCase,
 } from './domain/clientUseCases';
 import { AppRoute } from './types/models';
 
@@ -203,40 +202,14 @@ export default function App() {
               }
               return result;
             }}
-            onSetQualityLotsProcessed={(qualityLotId, newValue, note) =>
-              setQualityLotsProcessedUseCase({
-                clientId: client.id,
-                qualityLotId,
-                newValue,
-                note,
-              })
-            }
-            onAdjustQualityLotsProcessed={(qualityLotId, delta, note) =>
-              adjustQualityLotsProcessedUseCase({
-                clientId: client.id,
-                qualityLotId,
-                delta,
-                note,
-              })
-            }
-            onSetQualityLotsSent={(qualityLotId, newValue, note) =>
-              setQualityLotsSentUseCase({
-                clientId: client.id,
-                qualityLotId,
-                newValue,
-                note,
-              })
-            }
-            onAddQualityLot={(qualityName, lotsSent, note) =>
-              addQualityLotUseCase({
-                clientId: client.id,
-                qualityName,
-                lotsSent,
-                note,
-              })
-            }
             onRecordInwardEntry={(params) =>
               recordInwardEntryUseCase({
+                clientId: client.id,
+                ...params,
+              })
+            }
+            onUpdateInwardEntry={(params) =>
+              updateInwardEntryUseCase({
                 clientId: client.id,
                 ...params,
               })
@@ -245,6 +218,18 @@ export default function App() {
               recordOutwardEntryUseCase({
                 clientId: client.id,
                 ...params,
+              })
+            }
+            onUpdateOutwardEntry={(params) =>
+              updateOutwardEntryUseCase({
+                clientId: client.id,
+                ...params,
+              })
+            }
+            onDeleteLedgerEntry={(entryId) =>
+              deleteLedgerEntryUseCase({
+                clientId: client.id,
+                entryId,
               })
             }
             onExportConfirmationPdf={() => exportClientConfirmationPdfUseCase(client.id)}
@@ -273,7 +258,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full bg-light-surface-container-highest dark:bg-dark-surface-container-lowest sm:py-4 sm:px-4 flex items-stretch sm:items-center justify-center">
-      {/* Native Android Material 3 Mobile App Viewport */}
+      {/* Mobile App Viewport */}
       <div className="relative w-full sm:max-w-[412px] h-screen sm:h-[min(860px,calc(100vh-2rem))] bg-light-surface dark:bg-dark-surface sm:rounded-[28px] sm:border sm:border-light-outline-variant dark:sm:border-dark-outline-variant sm:shadow-2xl overflow-hidden flex flex-col">
         {renderScreen()}
       </div>

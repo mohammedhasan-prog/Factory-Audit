@@ -31,7 +31,6 @@ data class ClientFormUiState(
     val clientId: String? = null,
     val firmName: String = "",
     val personName: String = "",
-    val lrNumber: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val qualityRows: List<QualityRowUi> = listOf(QualityRowUi(rowKey = 0)),
     val firmNameError: String? = null,
@@ -80,7 +79,7 @@ class ClientFormViewModel @Inject constructor(
             }
         } else {
             nextRowKey = 1
-            listOf(QualityRowUi(rowKey = 0, lrNumber = "", qualityName = "", lotsSentInput = ""))
+            listOf(QualityRowUi(rowKey = 0))
         }
     }
 
@@ -90,7 +89,6 @@ class ClientFormViewModel @Inject constructor(
             clientId = editingId,
             firmName = savedStateHandle.get<String>(KEY_FIRM_NAME).orEmpty(),
             personName = savedStateHandle.get<String>(KEY_PERSON_NAME).orEmpty(),
-            lrNumber = savedStateHandle.get<String>(KEY_LR_NUMBER).orEmpty(),
             createdAt = savedStateHandle.get<Long>(KEY_CREATED_AT) ?: clock(),
             qualityRows = initialQualityRows,
             isLoadingExisting = editingId != null && !hasRestoredDraft,
@@ -106,13 +104,11 @@ class ClientFormViewModel @Inject constructor(
                 if (existing != null) {
                     savedStateHandle[KEY_FIRM_NAME] = existing.firmName
                     savedStateHandle[KEY_PERSON_NAME] = existing.personName
-                    savedStateHandle[KEY_LR_NUMBER] = existing.lrNumber
                     savedStateHandle[KEY_CREATED_AT] = existing.createdAt
                     _uiState.update {
                         it.copy(
                             firmName = existing.firmName,
                             personName = existing.personName,
-                            lrNumber = existing.lrNumber,
                             createdAt = existing.createdAt,
                             isLoadingExisting = false,
                         )
@@ -139,12 +135,6 @@ class ClientFormViewModel @Inject constructor(
         savedStateHandle[KEY_PERSON_NAME] = value
         savedStateHandle[KEY_HAS_DRAFT] = true
         _uiState.update { it.copy(personName = value, personNameError = null, bannerError = null) }
-    }
-
-    fun onLrNumberChanged(value: String) {
-        savedStateHandle[KEY_LR_NUMBER] = value
-        savedStateHandle[KEY_HAS_DRAFT] = true
-        _uiState.update { it.copy(lrNumber = value, bannerError = null) }
     }
 
     fun onCreatedAtChanged(epochMillis: Long) {
@@ -225,14 +215,12 @@ class ClientFormViewModel @Inject constructor(
                     clientId = state.clientId,
                     firmName = state.firmName,
                     personName = state.personName,
-                    lrNumber = state.lrNumber,
                     createdAt = state.createdAt,
                 )
             } else {
                 createClient(
                     firmName = state.firmName,
                     personName = state.personName,
-                    lrNumber = state.lrNumber,
                     createdAt = state.createdAt,
                     qualityLots = state.qualityRows.map { row ->
                         QualityLotDraft(
@@ -301,7 +289,6 @@ class ClientFormViewModel @Inject constructor(
     private fun clearDraftState() {
         savedStateHandle.remove<String>(KEY_FIRM_NAME)
         savedStateHandle.remove<String>(KEY_PERSON_NAME)
-        savedStateHandle.remove<String>(KEY_LR_NUMBER)
         savedStateHandle.remove<Long>(KEY_CREATED_AT)
         savedStateHandle.remove<ArrayList<String>>(KEY_QUALITY_NAMES)
         savedStateHandle.remove<ArrayList<String>>(KEY_QUALITY_COUNTS)
@@ -312,7 +299,6 @@ class ClientFormViewModel @Inject constructor(
     companion object {
         private const val KEY_FIRM_NAME = "form_firm_name"
         private const val KEY_PERSON_NAME = "form_person_name"
-        private const val KEY_LR_NUMBER = "form_lr_number"
         private const val KEY_CREATED_AT = "form_created_at"
         private const val KEY_QUALITY_NAMES = "form_quality_names"
         private const val KEY_QUALITY_COUNTS = "form_quality_counts"

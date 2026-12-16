@@ -402,12 +402,32 @@ class AndroidPdfFileExporter @Inject constructor(
             )
             y += 10f
 
-            val halfWidth = CONTENT_WIDTH / 2f
-            val midX = MARGIN_X + halfWidth
-            val dateW = 50f
-            val refW = 104f
-            val markaW = 60f
-            val thanW = halfWidth - dateW - refW - markaW
+            val sortedChronological = ledgerEntries.sortedWith(
+                compareBy<LedgerEntryEntity> { it.entryDate }
+                    .thenBy { if (it.entryType == LedgerEntryType.INWARD) 0 else 1 }
+                    .thenBy { it.createdAt },
+            )
+            val runningBalanceByOutwardId = mutableMapOf<String, Int>()
+            var runningBal = 0
+            sortedChronological.forEach { entry ->
+                if (entry.entryType == LedgerEntryType.INWARD) {
+                    runningBal += entry.than
+                } else {
+                    runningBal -= entry.than
+                    runningBalanceByOutwardId[entry.id] = runningBal.coerceAtLeast(0)
+                }
+            }
+
+            val halfWidthLeft = 248f
+            val midX = MARGIN_X + halfWidthLeft
+            val inDateW = 44f
+            val inRefW = 98f
+            val inMarkaW = 58f
+
+            val outDateW = 44f
+            val outRefW = 82f
+            val outMarkaW = 56f
+            val outBalW = 48f
 
             val subHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -456,20 +476,21 @@ class AndroidPdfFileExporter @Inject constructor(
                 // Left columns
                 var lx = MARGIN_X + 4f
                 canvas.drawText("DATE", lx, y + 12f, colHeaderPaint)
-                lx += dateW
+                lx += inDateW
                 canvas.drawText("L.R. NO.", lx, y + 12f, colHeaderPaint)
-                lx += refW
+                lx += inRefW
                 canvas.drawText("MARKA", lx, y + 12f, colHeaderPaint)
                 canvas.drawText("THAN", midX - 5f, y + 12f, colHeaderRightPaint)
 
                 // Right columns
                 var rx = midX + 5f
                 canvas.drawText("DATE", rx, y + 12f, colHeaderPaint)
-                rx += dateW
+                rx += outDateW
                 canvas.drawText("CH. NO.", rx, y + 12f, colHeaderPaint)
-                rx += refW
+                rx += outRefW
                 canvas.drawText("MARKA", rx, y + 12f, colHeaderPaint)
-                canvas.drawText("THAN", PAGE_WIDTH - MARGIN_X - 5f, y + 12f, colHeaderRightPaint)
+                canvas.drawText("THAN", PAGE_WIDTH - MARGIN_X - outBalW - 5f, y + 12f, colHeaderRightPaint)
+                canvas.drawText("BAL.", PAGE_WIDTH - MARGIN_X - 5f, y + 12f, colHeaderRightPaint)
                 y += 18f
             }
 
@@ -481,16 +502,16 @@ class AndroidPdfFileExporter @Inject constructor(
                 val outRow = outwardEntries.getOrNull(i)
 
                 val inRefLines = if (inRow != null) {
-                    wrapText(inRow.refNumber.ifBlank { "—" }, smallCellPaint, refW - 6f)
+                    wrapText(inRow.refNumber.ifBlank { "—" }, smallCellPaint, inRefW - 6f)
                 } else emptyList()
                 val inMarkaLines = if (inRow != null) {
-                    wrapText(inRow.marka, smallCellPaint, markaW - 6f)
+                    wrapText(inRow.marka, smallCellPaint, inMarkaW - 6f)
                 } else emptyList()
                 val outRefLines = if (outRow != null) {
-                    wrapText(outRow.refNumber.ifBlank { "—" }, smallCellPaint, refW - 6f)
+                    wrapText(outRow.refNumber.ifBlank { "—" }, smallCellPaint, outRefW - 6f)
                 } else emptyList()
                 val outMarkaLines = if (outRow != null) {
-                    wrapText(outRow.marka, smallCellPaint, markaW - 6f)
+                    wrapText(outRow.marka, smallCellPaint, outMarkaW - 6f)
                 } else emptyList()
 
                 val maxLines = maxOf(1, inRefLines.size, inMarkaLines.size, outRefLines.size, outMarkaLines.size)
@@ -517,13 +538,13 @@ class AndroidPdfFileExporter @Inject constructor(
                 if (inRow != null) {
                     var lx = MARGIN_X + 4f
                     canvas.drawText(formatShortRegisterDate(inRow.entryDate), lx, y + 12f, smallCellPaint)
-                    lx += dateW
+                    lx += inDateW
                     var ly = y + 12f
                     inRefLines.forEach { line ->
                         canvas.drawText(line, lx, ly, smallCellPaint)
                         ly += 11f
                     }
-                    lx += refW
+                    lx += inRefW
                     ly = y + 12f
                     inMarkaLines.forEach { line ->
                         canvas.drawText(line, lx, ly, smallCellPaint)
@@ -536,20 +557,29 @@ class AndroidPdfFileExporter @Inject constructor(
                 if (outRow != null) {
                     var rx = midX + 5f
                     canvas.drawText(formatShortRegisterDate(outRow.entryDate), rx, y + 12f, smallCellPaint)
-                    rx += dateW
+                    rx += outDateW
                     var ry = y + 12f
                     outRefLines.forEach { line ->
                         canvas.drawText(line, rx, ry, smallCellPaint)
                         ry += 11f
                     }
-                    rx += refW
+                    rx += outRefW
                     ry = y + 12f
                     outMarkaLines.forEach { line ->
                         canvas.drawText(line, rx, ry, smallCellPaint)
                         ry += 11f
                     }
                     smallBoldRightPaint.color = green
-                    canvas.drawText(Formatters.formatInt(outRow.than), PAGE_WIDTH - MARGIN_X - 5f, y + 12f, smallBoldRightPaint)
+                    canvas.drawText(
+                        Formatters.formatInt(outRow.than),
+                        PAGE_WIDTH - MARGIN_X - outBalW - 5f,
+                        y + 12f,
+                        smallBoldRightPaint,
+                    )
+                    val balValue = runningBalanceByOutwardId[outRow.id] ?: 0
+                    smallBoldRightPaint.color = if (balValue == 0) green else amber
+                    val balLabel = if (balValue == 0) "NIL" else Formatters.formatInt(balValue)
+                    canvas.drawText(balLabel, PAGE_WIDTH - MARGIN_X - 5f, y + 12f, smallBoldRightPaint)
                 }
 
                 y += rowH
@@ -580,7 +610,12 @@ class AndroidPdfFileExporter @Inject constructor(
             canvas.drawText("${Formatters.formatInt(totalInwardThan)} Than", midX - 5f, y + 14f, totalRightPaint)
             canvas.drawText("TOTAL OUTWARD (${outwardEntries.size})", midX + 6f, y + 14f, totalLabelPaint)
             totalRightPaint.color = green
-            canvas.drawText("${Formatters.formatInt(totalOutwardThan)} Than", PAGE_WIDTH - MARGIN_X - 5f, y + 14f, totalRightPaint)
+            canvas.drawText(
+                "${Formatters.formatInt(totalOutwardThan)} Than",
+                PAGE_WIDTH - MARGIN_X - 5f,
+                y + 14f,
+                totalRightPaint,
+            )
             y += 22f
 
             // Closing Balance Strip

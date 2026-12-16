@@ -12,10 +12,10 @@ import com.factoryaudit.data.local.entity.ClientEntity
 import com.factoryaudit.data.local.entity.ClientQualityLotEntity
 import com.factoryaudit.data.local.entity.LedgerEntryEntity
 import com.factoryaudit.data.local.entity.LedgerEntryType
-import com.factoryaudit.domain.model.LotRules
 import com.factoryaudit.domain.model.LotUpdateResult
 import com.factoryaudit.domain.model.LotRuleViolation
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 import java.util.UUID
 
 data class ClientSummaryRow(
@@ -141,6 +141,15 @@ interface ClientDao {
         excludeId: String?,
     ): Boolean
 
+    @Query("SELECT * FROM client_ledger_entries WHERE id = :entryId LIMIT 1")
+    suspend fun getLedgerEntryById(entryId: String): LedgerEntryEntity?
+
+    @Query("DELETE FROM client_ledger_entries WHERE id = :entryId")
+    suspend fun deleteLedgerEntryById(entryId: String): Int
+
+    @Query("DELETE FROM client_quality_lots WHERE client_id = :clientId")
+    suspend fun deleteQualityLotsForClient(clientId: String)
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertClient(client: ClientEntity)
 
@@ -161,6 +170,9 @@ interface ClientDao {
 
     @Update
     suspend fun updateQualityLot(qualityLot: ClientQualityLotEntity): Int
+
+    @Update
+    suspend fun updateLedgerEntry(entry: LedgerEntryEntity): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAuditLog(auditLog: AuditLogEntity): Long
@@ -195,9 +207,79 @@ interface ClientDao {
     }
 
     /**
-     * Records a new Inward (LR / Opening stock) entry into the party register,
-     * increments or creates the Marka stock row, updates client totals, and writes
-     * a LOTS_SENT_CHANGED audit entry in one atomic Room @Transaction.
+     * Recomputes client_quality_lots and client summary totals (lotsSent, lotsProcessed, lrNumber)
+     * strictly from client_ledger_entries so Khata register and Marka stock can never drift.
+     */
+    suspend fun rebuildClientFromLedger(
+        clientId: String,
+        client: ClientEntity,
+        now: Long,
+    ): ClientEntity {
+        val entries = getLedgerEntriesForClientOnce(clientId)
+        val existingLots = getQualityLotsForClientOnce(clientId)
+        val existingByKey = existingLots.associateBy { it.qualityName.trim().lowercase(Locale.ROOT) }
+
+        data class MarkaAccumulator(
+            val displayName: String,
+            var inward: Int = 0,
+            var outward: Int = 0,
+        )
+
+        val grouped = linkedMapOf<String, MarkaAccumulator>()
+        entries.forEach { entry ->
+            val trimmedMarka = entry.marka.trim()
+            if (trimmedMarka.isEmpty()) return@forEach
+            val key = trimmedMarka.lowercase(Locale.ROOT)
+            val existing = existingByKey[key]
+            val acc = grouped.getOrPut(key) {
+                MarkaAccumulator(displayName = existing?.qualityName ?: trimmedMarka)
+            }
+            when (entry.entryType) {
+                LedgerEntryType.INWARD -> acc.inward += entry.than
+                LedgerEntryType.OUTWARD -> acc.outward += entry.than
+            }
+        }
+
+        val rebuiltQualities = grouped.entries.mapIndexed { idx, (key, acc) ->
+            val prev = existingByKey[key]
+            ClientQualityLotEntity(
+                id = prev?.id ?: UUID.randomUUID().toString(),
+                clientId = clientId,
+                qualityName = acc.displayName,
+                lotsSent = acc.inward,
+                lotsProcessed = acc.outward,
+                sortOrder = prev?.sortOrder ?: idx,
+                updatedAt = now,
+            )
+        }
+
+        deleteQualityLotsForClient(clientId)
+        if (rebuiltQualities.isNotEmpty()) {
+            insertQualityLots(rebuiltQualities)
+        }
+
+        val lrSummary = entries
+            .asSequence()
+            .filter { it.entryType == LedgerEntryType.INWARD }
+            .map { it.refNumber.trim() }
+            .filter { it.isNotEmpty() && !it.equals("Opening stock", ignoreCase = true) }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .joinToString(", ")
+            .let { if (it.length > 120) it.take(117) + "..." else it }
+
+        val updatedClient = client.copy(
+            lotsSent = rebuiltQualities.sumOf { it.lotsSent },
+            lotsProcessed = rebuiltQualities.sumOf { it.lotsProcessed },
+            lrNumber = lrSummary,
+            updatedAt = now,
+        )
+        updateClient(updatedClient)
+        return updatedClient
+    }
+
+    /**
+     * Records a new Inward (LR / Opening stock) entry into the party register and
+     * rebuilds Marka stock + client totals inside one atomic Room @Transaction.
      */
     @Transaction
     suspend fun recordInwardEntryInTransaction(
@@ -228,35 +310,11 @@ interface ClientDao {
         }
 
         val existingQuality = getQualityLotByNameForClient(clientId, cleanMarka)
-        val canonicalMarka: String
-        val oldMarkaSent: Int
-        val newMarkaSent: Int
-
-        if (existingQuality != null) {
-            canonicalMarka = existingQuality.qualityName
-            oldMarkaSent = existingQuality.lotsSent
-            newMarkaSent = existingQuality.lotsSent + than
-            updateQualityLot(existingQuality.copy(lotsSent = newMarkaSent, updatedAt = now))
-        } else {
-            val allExisting = getQualityLotsForClientOnce(clientId)
-            val nextOrder = (allExisting.maxOfOrNull { it.sortOrder } ?: -1) + 1
-            canonicalMarka = cleanMarka
-            oldMarkaSent = 0
-            newMarkaSent = than
-            insertQualityLot(
-                ClientQualityLotEntity(
-                    id = UUID.randomUUID().toString(),
-                    clientId = clientId,
-                    qualityName = canonicalMarka,
-                    lotsSent = than,
-                    lotsProcessed = 0,
-                    sortOrder = nextOrder,
-                    updatedAt = now,
-                ),
-            )
-        }
-
+        val canonicalMarka = existingQuality?.qualityName ?: cleanMarka
+        val oldMarkaSent = existingQuality?.lotsSent ?: 0
+        val newMarkaSent = oldMarkaSent + than
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+
         insertLedgerEntry(
             LedgerEntryEntity(
                 id = UUID.randomUUID().toString(),
@@ -271,19 +329,7 @@ interface ClientDao {
             ),
         )
 
-        val allQualities = getQualityLotsForClientOnce(clientId)
-        val updatedClient = client.copy(
-            lotsSent = allQualities.sumOf { it.lotsSent },
-            lotsProcessed = allQualities.sumOf { it.lotsProcessed },
-            lrNumber = if (client.lrNumber.isBlank() && !cleanLr.equals("Opening stock", ignoreCase = true)) {
-                cleanLr
-            } else {
-                client.lrNumber
-            },
-            updatedAt = now,
-        )
-        updateClient(updatedClient)
-
+        val updatedClient = rebuildClientFromLedger(clientId, client, now)
         val auditNote = listOfNotNull("LR: $cleanLr (+$than Than)", cleanNote).joinToString(" · ")
         insertAuditLog(
             AuditLogEntity(
@@ -300,9 +346,107 @@ interface ClientDao {
     }
 
     /**
+     * Edits an existing Inward (LR) register entry while guaranteeing every Marka's
+     * total Inward remains >= its already-dispatched Outward Than.
+     */
+    @Transaction
+    suspend fun updateInwardEntryInTransaction(
+        clientId: String,
+        entryId: String,
+        entryDate: Long,
+        lrNumber: String,
+        marka: String,
+        than: Int,
+        note: String?,
+        now: Long,
+    ): LotUpdateResult {
+        val client = getClientById(clientId)?.takeUnless { it.isDeleted }
+            ?: return LotUpdateResult.NotFound()
+        val existing = getLedgerEntryById(entryId)?.takeIf {
+            it.clientId == clientId && it.entryType == LedgerEntryType.INWARD
+        } ?: return LotUpdateResult.NotFound("Inward register entry not found.")
+
+        val cleanLr = lrNumber.trim().ifEmpty { "Opening stock" }
+        val cleanMarka = marka.trim()
+        if (cleanMarka.isEmpty()) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.NEGATIVE_SENT,
+                "Marka / Quality is required.",
+            )
+        }
+        if (than <= 0) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.NEGATIVE_SENT,
+                "Than count must be greater than 0.",
+            )
+        }
+
+        val allEntries = getLedgerEntriesForClientOnce(clientId)
+        val targetQuality = getQualityLotByNameForClient(clientId, cleanMarka)
+        val canonicalMarka = targetQuality?.qualityName ?: cleanMarka
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+
+        // Simulate post-edit totals per Marka to protect Outward invariants
+        val simulatedIn = mutableMapOf<String, Int>()
+        val simulatedOut = mutableMapOf<String, Int>()
+        val labelByKey = mutableMapOf<String, String>()
+
+        allEntries.forEach { entry ->
+            val effectiveMarka = if (entry.id == entryId) canonicalMarka else entry.marka.trim()
+            val effectiveThan = if (entry.id == entryId) than else entry.than
+            val key = effectiveMarka.lowercase(Locale.ROOT)
+            labelByKey.putIfAbsent(key, effectiveMarka)
+            if (entry.entryType == LedgerEntryType.INWARD) {
+                simulatedIn[key] = (simulatedIn[key] ?: 0) + effectiveThan
+            } else {
+                simulatedOut[key] = (simulatedOut[key] ?: 0) + effectiveThan
+            }
+        }
+
+        for ((key, outCount) in simulatedOut) {
+            val inCount = simulatedIn[key] ?: 0
+            if (inCount < outCount) {
+                val label = labelByKey[key] ?: existing.marka
+                return LotUpdateResult.RuleViolation(
+                    LotRuleViolation.BELOW_LOTS_PROCESSED,
+                    "Cannot reduce or move inward stock: $outCount Than already dispatched on Challan(s) for $label.",
+                )
+            }
+        }
+
+        val oldClientSent = client.lotsSent
+        updateLedgerEntry(
+            existing.copy(
+                entryDate = entryDate,
+                refNumber = cleanLr,
+                marka = canonicalMarka,
+                than = than,
+                note = cleanNote,
+            ),
+        )
+
+        val updatedClient = rebuildClientFromLedger(clientId, client, now)
+        val auditNote = listOfNotNull(
+            "Edited Inward LR: ${existing.refNumber} (${existing.marka} ${existing.than}) -> $cleanLr ($canonicalMarka $than)",
+            cleanNote,
+        ).joinToString(" · ")
+        insertAuditLog(
+            AuditLogEntity(
+                clientId = updatedClient.id,
+                clientName = updatedClient.firmName,
+                action = AuditAction.LOTS_SENT_CHANGED,
+                oldValue = "${existing.marka}: ${existing.than} (Total $oldClientSent)",
+                newValue = "$canonicalMarka: $than (Total ${updatedClient.lotsSent})",
+                note = auditNote,
+                timestamp = now,
+            ),
+        )
+        return LotUpdateResult.Success(client = updatedClient, changed = true)
+    }
+
+    /**
      * Records a new Outward (Challan) dispatch into the party register, validates that
-     * dispatched Than does not exceed available Marka balance, updates client totals,
-     * and writes a LOTS_PROCESSED_CHANGED audit entry in one atomic Room @Transaction.
+     * dispatched Than does not exceed available Marka balance, and rebuilds stock atomically.
      */
     @Transaction
     suspend fun recordOutwardEntryInTransaction(
@@ -354,9 +498,8 @@ interface ClientDao {
 
         val oldProcessed = quality.lotsProcessed
         val newProcessed = quality.lotsProcessed + than
-        updateQualityLot(quality.copy(lotsProcessed = newProcessed, updatedAt = now))
-
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+
         insertLedgerEntry(
             LedgerEntryEntity(
                 id = UUID.randomUUID().toString(),
@@ -371,14 +514,7 @@ interface ClientDao {
             ),
         )
 
-        val allQualities = getQualityLotsForClientOnce(clientId)
-        val updatedClient = client.copy(
-            lotsSent = allQualities.sumOf { it.lotsSent },
-            lotsProcessed = allQualities.sumOf { it.lotsProcessed },
-            updatedAt = now,
-        )
-        updateClient(updatedClient)
-
+        val updatedClient = rebuildClientFromLedger(clientId, client, now)
         val auditNote = listOfNotNull("Ch. No: $cleanChallan ($than Than)", cleanNote).joinToString(" · ")
         insertAuditLog(
             AuditLogEntity(
@@ -395,50 +531,102 @@ interface ClientDao {
     }
 
     /**
-     * Atomically updates a specific quality lot's lotsProcessed, recomputes client totals,
-     * and writes a LOTS_PROCESSED_CHANGED audit entry.
+     * Edits an existing Outward (Challan) dispatch entry while enforcing available Marka balance.
      */
     @Transaction
-    suspend fun setQualityLotsProcessedInTransaction(
+    suspend fun updateOutwardEntryInTransaction(
         clientId: String,
-        qualityLotId: String,
-        newValue: Int,
+        entryId: String,
+        entryDate: Long,
+        challanNumber: String,
+        marka: String,
+        than: Int,
         note: String?,
         now: Long,
     ): LotUpdateResult {
         val client = getClientById(clientId)?.takeUnless { it.isDeleted }
             ?: return LotUpdateResult.NotFound()
-        val quality = getQualityLotById(qualityLotId)?.takeIf { it.clientId == clientId }
-            ?: return LotUpdateResult.NotFound("Quality lot record not found.")
+        val existing = getLedgerEntryById(entryId)?.takeIf {
+            it.clientId == clientId && it.entryType == LedgerEntryType.OUTWARD
+        } ?: return LotUpdateResult.NotFound("Outward challan entry not found.")
 
-        LotRules.validateLotsProcessed(newValue = newValue, currentLotsSent = quality.lotsSent)
-            ?.let { error ->
-                return LotUpdateResult.RuleViolation(error.violation, error.message)
-            }
-
-        if (newValue == quality.lotsProcessed) {
-            return LotUpdateResult.Success(client = client, changed = false)
+        val cleanChallan = challanNumber.trim()
+        if (cleanChallan.isEmpty()) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.NEGATIVE_PROCESSED,
+                "Challan number (CH. NO.) is required.",
+            )
+        }
+        val cleanMarka = marka.trim()
+        if (cleanMarka.isEmpty()) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.NEGATIVE_PROCESSED,
+                "Select a Marka / Quality.",
+            )
+        }
+        if (than <= 0) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.NEGATIVE_PROCESSED,
+                "Than count must be greater than 0.",
+            )
         }
 
-        updateQualityLot(quality.copy(lotsProcessed = newValue, updatedAt = now))
-        val allQualities = getQualityLotsForClientOnce(clientId)
-        val totalSent = allQualities.sumOf { it.lotsSent }
-        val totalProcessed = allQualities.sumOf { it.lotsProcessed }
-        val updatedClient = client.copy(
-            lotsSent = totalSent,
-            lotsProcessed = totalProcessed,
-            updatedAt = now,
-        )
-        updateClient(updatedClient)
+        val allEntries = getLedgerEntriesForClientOnce(clientId)
+        val targetKey = cleanMarka.lowercase(Locale.ROOT)
+        val totalInwardForTarget = allEntries
+            .filter { it.entryType == LedgerEntryType.INWARD && it.marka.trim().lowercase(Locale.ROOT) == targetKey }
+            .sumOf { it.than }
+        if (totalInwardForTarget <= 0) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.EXCEEDS_LOTS_SENT,
+                "No inward stock found for Marka \"$cleanMarka\".",
+            )
+        }
 
+        val otherOutwardForTarget = allEntries
+            .filter {
+                it.id != entryId &&
+                    it.entryType == LedgerEntryType.OUTWARD &&
+                    it.marka.trim().lowercase(Locale.ROOT) == targetKey
+            }
+            .sumOf { it.than }
+
+        val maxAllowedThan = (totalInwardForTarget - otherOutwardForTarget).coerceAtLeast(0)
+        if (than > maxAllowedThan) {
+            return LotUpdateResult.RuleViolation(
+                LotRuleViolation.EXCEEDS_LOTS_SENT,
+                "Only $maxAllowedThan Than available for $cleanMarka (excluding this challan).",
+            )
+        }
+
+        val targetQuality = getQualityLotByNameForClient(clientId, cleanMarka)
+        val canonicalMarka = targetQuality?.qualityName ?: cleanMarka
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val oldClientProcessed = client.lotsProcessed
+
+        updateLedgerEntry(
+            existing.copy(
+                entryDate = entryDate,
+                refNumber = cleanChallan,
+                marka = canonicalMarka,
+                than = than,
+                note = cleanNote,
+            ),
+        )
+
+        val updatedClient = rebuildClientFromLedger(clientId, client, now)
+        val auditNote = listOfNotNull(
+            "Edited Outward CH #${existing.refNumber} (${existing.marka} ${existing.than}) -> CH #$cleanChallan ($canonicalMarka $than)",
+            cleanNote,
+        ).joinToString(" · ")
         insertAuditLog(
             AuditLogEntity(
                 clientId = updatedClient.id,
                 clientName = updatedClient.firmName,
                 action = AuditAction.LOTS_PROCESSED_CHANGED,
-                oldValue = "${quality.qualityName}: ${quality.lotsProcessed}",
-                newValue = "${quality.qualityName}: $newValue",
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
+                oldValue = "${existing.marka}: ${existing.than} (Total $oldClientProcessed)",
+                newValue = "$canonicalMarka: $than (Total ${updatedClient.lotsProcessed})",
+                note = auditNote,
                 timestamp = now,
             ),
         )
@@ -446,322 +634,76 @@ interface ClientDao {
     }
 
     /**
-     * Concurrency-safe delta adjustment on a specific quality lot inside a Room @Transaction.
+     * Deletes an Inward or Outward entry from the Party Register after validating
+     * that Inward >= Outward remains true for every Marka, then rebuilds totals.
      */
     @Transaction
-    suspend fun adjustQualityLotsProcessedInTransaction(
+    suspend fun deleteLedgerEntryInTransaction(
         clientId: String,
-        qualityLotId: String,
-        delta: Int,
-        note: String?,
+        entryId: String,
         now: Long,
     ): LotUpdateResult {
         val client = getClientById(clientId)?.takeUnless { it.isDeleted }
             ?: return LotUpdateResult.NotFound()
-        val quality = getQualityLotById(qualityLotId)?.takeIf { it.clientId == clientId }
-            ?: return LotUpdateResult.NotFound("Quality lot record not found.")
+        val existing = getLedgerEntryById(entryId)?.takeIf { it.clientId == clientId }
+            ?: return LotUpdateResult.NotFound("Register entry not found.")
 
-        if (delta == 0) {
-            return LotUpdateResult.Success(client = client, changed = false)
+        val allEntries = getLedgerEntriesForClientOnce(clientId)
+        val markaKey = existing.marka.trim().lowercase(Locale.ROOT)
+        if (existing.entryType == LedgerEntryType.INWARD) {
+            val remainingInward = allEntries
+                .filter {
+                    it.id != entryId &&
+                        it.entryType == LedgerEntryType.INWARD &&
+                        it.marka.trim().lowercase(Locale.ROOT) == markaKey
+                }
+                .sumOf { it.than }
+            val currentOutward = allEntries
+                .filter {
+                    it.entryType == LedgerEntryType.OUTWARD &&
+                        it.marka.trim().lowercase(Locale.ROOT) == markaKey
+                }
+                .sumOf { it.than }
+            if (remainingInward < currentOutward) {
+                return LotUpdateResult.RuleViolation(
+                    LotRuleViolation.BELOW_LOTS_PROCESSED,
+                    "Cannot delete: $currentOutward Than already dispatched on Challan(s) for ${existing.marka}.",
+                )
+            }
         }
 
-        val targetValue = quality.lotsProcessed + delta
-        LotRules.validateLotsProcessed(newValue = targetValue, currentLotsSent = quality.lotsSent)
-            ?.let { error ->
-                return LotUpdateResult.RuleViolation(error.violation, error.message)
-            }
+        val oldClientSent = client.lotsSent
+        val oldClientProcessed = client.lotsProcessed
+        deleteLedgerEntryById(entryId)
 
-        updateQualityLot(quality.copy(lotsProcessed = targetValue, updatedAt = now))
-        val allQualities = getQualityLotsForClientOnce(clientId)
-        val totalSent = allQualities.sumOf { it.lotsSent }
-        val totalProcessed = allQualities.sumOf { it.lotsProcessed }
-        val updatedClient = client.copy(
-            lotsSent = totalSent,
-            lotsProcessed = totalProcessed,
-            updatedAt = now,
-        )
-        updateClient(updatedClient)
-
+        val updatedClient = rebuildClientFromLedger(clientId, client, now)
+        val action = if (existing.entryType == LedgerEntryType.INWARD) {
+            AuditAction.LOTS_SENT_CHANGED
+        } else {
+            AuditAction.LOTS_PROCESSED_CHANGED
+        }
+        val oldVal = if (existing.entryType == LedgerEntryType.INWARD) {
+            "Inward ${existing.marka}: $oldClientSent"
+        } else {
+            "Outward ${existing.marka}: $oldClientProcessed"
+        }
+        val newVal = if (existing.entryType == LedgerEntryType.INWARD) {
+            "Inward ${existing.marka}: ${updatedClient.lotsSent}"
+        } else {
+            "Outward ${existing.marka}: ${updatedClient.lotsProcessed}"
+        }
+        val refKind = if (existing.entryType == LedgerEntryType.INWARD) "LR ${existing.refNumber}" else "CH #${existing.refNumber}"
         insertAuditLog(
             AuditLogEntity(
                 clientId = updatedClient.id,
                 clientName = updatedClient.firmName,
-                action = AuditAction.LOTS_PROCESSED_CHANGED,
-                oldValue = "${quality.qualityName}: ${quality.lotsProcessed}",
-                newValue = "${quality.qualityName}: $targetValue",
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
+                action = action,
+                oldValue = oldVal,
+                newValue = newVal,
+                note = "Deleted $refKind (${existing.marka}, ${existing.than} Than)",
                 timestamp = now,
             ),
         )
         return LotUpdateResult.Success(client = updatedClient, changed = true)
-    }
-
-    /**
-     * Atomically updates a specific quality lot's lotsSent (>= its lotsProcessed), recomputes
-     * client totals, and writes a LOTS_SENT_CHANGED audit entry.
-     */
-    @Transaction
-    suspend fun setQualityLotsSentInTransaction(
-        clientId: String,
-        qualityLotId: String,
-        newValue: Int,
-        note: String?,
-        now: Long,
-    ): LotUpdateResult {
-        val client = getClientById(clientId)?.takeUnless { it.isDeleted }
-            ?: return LotUpdateResult.NotFound()
-        val quality = getQualityLotById(qualityLotId)?.takeIf { it.clientId == clientId }
-            ?: return LotUpdateResult.NotFound("Quality lot record not found.")
-
-        LotRules.validateLotsSent(newValue = newValue, currentLotsProcessed = quality.lotsProcessed)
-            ?.let { error ->
-                return LotUpdateResult.RuleViolation(error.violation, error.message)
-            }
-
-        if (newValue == quality.lotsSent) {
-            return LotUpdateResult.Success(client = client, changed = false)
-        }
-
-        updateQualityLot(quality.copy(lotsSent = newValue, updatedAt = now))
-        val allQualities = getQualityLotsForClientOnce(clientId)
-        val totalSent = allQualities.sumOf { it.lotsSent }
-        val totalProcessed = allQualities.sumOf { it.lotsProcessed }
-        val updatedClient = client.copy(
-            lotsSent = totalSent,
-            lotsProcessed = totalProcessed,
-            updatedAt = now,
-        )
-        updateClient(updatedClient)
-
-        insertAuditLog(
-            AuditLogEntity(
-                clientId = updatedClient.id,
-                clientName = updatedClient.firmName,
-                action = AuditAction.LOTS_SENT_CHANGED,
-                oldValue = "${quality.qualityName}: ${quality.lotsSent}",
-                newValue = "${quality.qualityName}: $newValue",
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-                timestamp = now,
-            ),
-        )
-        return LotUpdateResult.Success(client = updatedClient, changed = true)
-    }
-
-    /**
-     * Adds a new quality lot batch to an existing active client, updates client totals,
-     * and records a LOTS_SENT_CHANGED audit row in a single Room @Transaction.
-     */
-    @Transaction
-    suspend fun addQualityLotInTransaction(
-        clientId: String,
-        qualityName: String,
-        lotsSent: Int,
-        note: String?,
-        now: Long,
-    ): LotUpdateResult {
-        val client = getClientById(clientId)?.takeUnless { it.isDeleted }
-            ?: return LotUpdateResult.NotFound()
-
-        val cleanQuality = qualityName.trim()
-        if (cleanQuality.isEmpty()) {
-            return LotUpdateResult.RuleViolation(
-                LotRuleViolation.NEGATIVE_SENT,
-                "Quality name is required.",
-            )
-        }
-        if (lotsSent < 0) {
-            return LotUpdateResult.RuleViolation(
-                LotRuleViolation.NEGATIVE_SENT,
-                "Lots sent cannot be negative.",
-            )
-        }
-        if (existsQualityNameForClient(clientId, cleanQuality)) {
-            return LotUpdateResult.RuleViolation(
-                LotRuleViolation.NEGATIVE_SENT,
-                "Quality \"$cleanQuality\" already exists for this client.",
-            )
-        }
-
-        val existingQualities = getQualityLotsForClientOnce(clientId)
-        val nextOrder = (existingQualities.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        val newLot = ClientQualityLotEntity(
-            id = UUID.randomUUID().toString(),
-            clientId = clientId,
-            qualityName = cleanQuality,
-            lotsSent = lotsSent,
-            lotsProcessed = 0,
-            sortOrder = nextOrder,
-            updatedAt = now,
-        )
-        insertQualityLot(newLot)
-
-        val allQualities = existingQualities + newLot
-        val updatedClient = client.copy(
-            lotsSent = allQualities.sumOf { it.lotsSent },
-            lotsProcessed = allQualities.sumOf { it.lotsProcessed },
-            updatedAt = now,
-        )
-        updateClient(updatedClient)
-
-        insertAuditLog(
-            AuditLogEntity(
-                clientId = updatedClient.id,
-                clientName = updatedClient.firmName,
-                action = AuditAction.LOTS_SENT_CHANGED,
-                oldValue = "$cleanQuality: 0",
-                newValue = "$cleanQuality: $lotsSent",
-                note = note?.trim()?.takeIf { it.isNotEmpty() } ?: "Added quality batch",
-                timestamp = now,
-            ),
-        )
-        return LotUpdateResult.Success(client = updatedClient, changed = true)
-    }
-
-    @Transaction
-    suspend fun setLotsProcessedInTransaction(
-        clientId: String,
-        newValue: Int,
-        note: String?,
-        now: Long,
-    ): LotUpdateResult {
-        val qualities = getQualityLotsForClientOnce(clientId)
-        if (qualities.size == 1) {
-            return setQualityLotsProcessedInTransaction(
-                clientId = clientId,
-                qualityLotId = qualities.first().id,
-                newValue = newValue,
-                note = note,
-                now = now,
-            )
-        }
-
-        val current = getClientById(clientId)?.takeUnless { it.isDeleted }
-            ?: return LotUpdateResult.NotFound()
-
-        LotRules.validateLotsProcessed(newValue = newValue, currentLotsSent = current.lotsSent)
-            ?.let { error ->
-                return LotUpdateResult.RuleViolation(error.violation, error.message)
-            }
-
-        if (newValue == current.lotsProcessed) {
-            return LotUpdateResult.Success(client = current, changed = false)
-        }
-
-        val updated = current.copy(lotsProcessed = newValue, updatedAt = now)
-        val rowsUpdated = updateClient(updated)
-        check(rowsUpdated == 1) {
-            "Expected to update 1 client row for id=$clientId, updated=$rowsUpdated"
-        }
-        insertAuditLog(
-            AuditLogEntity(
-                clientId = updated.id,
-                clientName = updated.firmName,
-                action = AuditAction.LOTS_PROCESSED_CHANGED,
-                oldValue = current.lotsProcessed.toString(),
-                newValue = newValue.toString(),
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-                timestamp = now,
-            ),
-        )
-        return LotUpdateResult.Success(client = updated, changed = true)
-    }
-
-    @Transaction
-    suspend fun adjustLotsProcessedInTransaction(
-        clientId: String,
-        delta: Int,
-        note: String?,
-        now: Long,
-    ): LotUpdateResult {
-        val qualities = getQualityLotsForClientOnce(clientId)
-        if (qualities.size == 1) {
-            return adjustQualityLotsProcessedInTransaction(
-                clientId = clientId,
-                qualityLotId = qualities.first().id,
-                delta = delta,
-                note = note,
-                now = now,
-            )
-        }
-
-        val current = getClientById(clientId)?.takeUnless { it.isDeleted }
-            ?: return LotUpdateResult.NotFound()
-
-        if (delta == 0) {
-            return LotUpdateResult.Success(client = current, changed = false)
-        }
-
-        val targetValue = current.lotsProcessed + delta
-        LotRules.validateLotsProcessed(newValue = targetValue, currentLotsSent = current.lotsSent)
-            ?.let { error ->
-                return LotUpdateResult.RuleViolation(error.violation, error.message)
-            }
-
-        val updated = current.copy(lotsProcessed = targetValue, updatedAt = now)
-        val rowsUpdated = updateClient(updated)
-        check(rowsUpdated == 1) {
-            "Expected to update 1 client row for id=$clientId, updated=$rowsUpdated"
-        }
-        insertAuditLog(
-            AuditLogEntity(
-                clientId = updated.id,
-                clientName = updated.firmName,
-                action = AuditAction.LOTS_PROCESSED_CHANGED,
-                oldValue = current.lotsProcessed.toString(),
-                newValue = targetValue.toString(),
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-                timestamp = now,
-            ),
-        )
-        return LotUpdateResult.Success(client = updated, changed = true)
-    }
-
-    @Transaction
-    suspend fun setLotsSentInTransaction(
-        clientId: String,
-        newValue: Int,
-        note: String?,
-        now: Long,
-    ): LotUpdateResult {
-        val qualities = getQualityLotsForClientOnce(clientId)
-        if (qualities.size == 1) {
-            return setQualityLotsSentInTransaction(
-                clientId = clientId,
-                qualityLotId = qualities.first().id,
-                newValue = newValue,
-                note = note,
-                now = now,
-            )
-        }
-
-        val current = getClientById(clientId)?.takeUnless { it.isDeleted }
-            ?: return LotUpdateResult.NotFound()
-
-        LotRules.validateLotsSent(newValue = newValue, currentLotsProcessed = current.lotsProcessed)
-            ?.let { error ->
-                return LotUpdateResult.RuleViolation(error.violation, error.message)
-            }
-
-        if (newValue == current.lotsSent) {
-            return LotUpdateResult.Success(client = current, changed = false)
-        }
-
-        val updated = current.copy(lotsSent = newValue, updatedAt = now)
-        val rowsUpdated = updateClient(updated)
-        check(rowsUpdated == 1) {
-            "Expected to update 1 client row for id=$clientId, updated=$rowsUpdated"
-        }
-        insertAuditLog(
-            AuditLogEntity(
-                clientId = updated.id,
-                clientName = updated.firmName,
-                action = AuditAction.LOTS_SENT_CHANGED,
-                oldValue = current.lotsSent.toString(),
-                newValue = newValue.toString(),
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-                timestamp = now,
-            ),
-        )
-        return LotUpdateResult.Success(client = updated, changed = true)
     }
 }

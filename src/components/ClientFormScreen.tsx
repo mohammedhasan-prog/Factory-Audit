@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, Calendar, Layers, Plus, Trash2, Truck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Calendar, Layers, Plus, Trash2 } from 'lucide-react';
 import {
   ClientMutationResult,
   ClientValidationErrors,
@@ -14,21 +14,27 @@ interface ClientFormScreenProps {
   onCreate: (data: {
     firmName: string;
     personName: string;
-    lrNumber: string;
     createdAt: number;
-    qualityLots: Array<{ qualityName: string; lotsSentRaw: string; lrNumber?: string }>;
+    qualityLots: Array<{
+      qualityName: string;
+      lotsSentRaw: string;
+      lrNumber?: string;
+    }>;
   }) => ClientMutationResult<Client>;
   onUpdate: (data: {
     id: string;
     firmName: string;
     personName: string;
-    lrNumber: string;
     createdAt: number;
   }) => ClientMutationResult<Client>;
 }
 
 let draftRowCounter = 1;
-function createQualityRow(lrNumber = '', qualityName = '', lotsSentRaw = ''): QualityLotDraft {
+function createQualityRow(
+  lrNumber = '',
+  qualityName = '',
+  lotsSentRaw = '',
+): QualityLotDraft {
   draftRowCounter += 1;
   return {
     id: `qrow-${draftRowCounter}`,
@@ -48,13 +54,10 @@ export function ClientFormScreen({
 
   const [firmName, setFirmName] = useState(existingClient?.firmName ?? '');
   const [personName, setPersonName] = useState(existingClient?.personName ?? '');
-  const [lrNumber, setLrNumber] = useState(existingClient?.lrNumber ?? '');
   const [dateStr, setDateStr] = useState(() =>
     toDateInputValue(existingClient?.createdAt ?? Date.now()),
   );
-  const [qualityRows, setQualityRows] = useState<QualityLotDraft[]>(() => [
-    createQualityRow('', '', ''),
-  ]);
+  const [qualityRows, setQualityRows] = useState<QualityLotDraft[]>(() => [createQualityRow()]);
   const [fieldErrors, setFieldErrors] = useState<ClientValidationErrors>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
 
@@ -71,7 +74,9 @@ export function ClientFormScreen({
     index: number,
     patch: Partial<Pick<QualityLotDraft, 'lrNumber' | 'qualityName' | 'lotsSentRaw'>>,
   ) => {
-    setQualityRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    setQualityRows((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    );
     setFieldErrors((prev) => {
       if (!prev.qualityRows && !prev.qualitiesGeneral) return prev;
       const nextRows = { ...(prev.qualityRows ?? {}) };
@@ -85,7 +90,7 @@ export function ClientFormScreen({
   };
 
   const addQualityRow = () => {
-    setQualityRows((prev) => [...prev, createQualityRow('', '', '')]);
+    setQualityRows((prev) => [...prev, createQualityRow()]);
     setFieldErrors((prev) => ({ ...prev, qualitiesGeneral: undefined }));
   };
 
@@ -106,13 +111,11 @@ export function ClientFormScreen({
           id: existingClient.id,
           firmName,
           personName,
-          lrNumber,
           createdAt,
         })
       : onCreate({
           firmName,
           personName,
-          lrNumber,
           createdAt,
           qualityLots: qualityRows.map((r) => ({
             lrNumber: r.lrNumber,
@@ -154,11 +157,7 @@ export function ClientFormScreen({
         </div>
       </header>
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="flex-1 min-h-0 flex flex-col"
-      >
+      <form onSubmit={handleSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
         <main className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
           {(generalError || fieldErrors.duplicate) && (
             <div
@@ -186,7 +185,7 @@ export function ClientFormScreen({
                   duplicate: undefined,
                 }));
               }}
-              placeholder="e.g. Sharma Textiles"
+              placeholder="e.g. Chudigar Enterprise"
               aria-invalid={Boolean(fieldErrors.firmName || fieldErrors.duplicate)}
               className={`min-h-[48px] w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 ${
                 fieldErrors.firmName || fieldErrors.duplicate
@@ -240,29 +239,6 @@ export function ClientFormScreen({
             )}
           </label>
 
-          {/* LR Number (Transport Tracking ID) */}
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-              LR number (Transport tracking ID)
-            </span>
-            <div className="relative flex items-center">
-              <Truck
-                className="w-4 h-4 absolute left-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={lrNumber}
-                onChange={(e) => setLrNumber(e.target.value)}
-                placeholder="e.g. LR-2026-4821"
-                className="min-h-[48px] w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline pl-10 pr-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary-container dark:focus:ring-dark-primary-container focus:outline-none"
-              />
-            </div>
-            <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Lorry Receipt / transport tracking number (optional)
-            </span>
-          </label>
-
           {/* Creation Date */}
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
@@ -282,8 +258,11 @@ export function ClientFormScreen({
             </div>
           </label>
 
-          {/* Initial Inward / Opening Stock rows — Create mode ONLY */}
-          {!isEditing && (
+          {isEditing ? (
+            <div className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-3 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Inward L.R. and Outward Challan entries are managed directly in the Party Register (Khata) on the Client Detail screen.
+            </div>
+          ) : (
             <section className="flex flex-col gap-2.5 pt-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -316,7 +295,7 @@ export function ClientFormScreen({
                   return (
                     <div
                       key={row.id}
-                      className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 flex flex-col gap-2"
+                      className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 flex flex-col gap-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-semibold text-light-primary dark:text-dark-primary">
@@ -325,8 +304,12 @@ export function ClientFormScreen({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => updateQualityRow(index, { lrNumber: 'Opening stock' })}
-                            className="px-2 py-1 rounded-md text-[11px] font-semibold bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:opacity-85 transition-opacity"
+                            onClick={() =>
+                              updateQualityRow(index, {
+                                lrNumber: 'Opening stock',
+                              })
+                            }
+                            className="min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-semibold bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:opacity-85 transition-opacity"
                           >
                             Opening stock
                           </button>
@@ -335,7 +318,7 @@ export function ClientFormScreen({
                               type="button"
                               onClick={() => removeQualityRow(index)}
                               aria-label={`Remove inward row ${index + 1}`}
-                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-light-error dark:text-dark-error hover:bg-light-error-container/50 dark:hover:bg-dark-error-container/50 transition-colors"
+                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-light-error dark:text-dark-error hover:bg-light-error-container/50 dark:hover:bg-dark-error-container/50 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
@@ -346,12 +329,10 @@ export function ClientFormScreen({
                       <input
                         type="text"
                         value={row.lrNumber}
-                        onChange={(e) =>
-                          updateQualityRow(index, { lrNumber: e.target.value })
-                        }
-                        placeholder="L.R. No. (e.g. Opening stock, 389444 x 8)"
+                        onChange={(e) => updateQualityRow(index, { lrNumber: e.target.value })}
+                        placeholder="L.R. No. (blank = Opening stock, e.g. 389444)"
                         aria-label={`Inward row ${index + 1} L.R. number`}
-                        className="min-h-[42px] w-full rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline px-3 py-2 text-xs font-mono text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary-container dark:focus:ring-dark-primary-container focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline px-3 py-2 text-xs font-mono text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary-container dark:focus:ring-dark-primary-container focus:outline-none"
                       />
 
                       <div className="grid grid-cols-[1fr_104px] gap-2">
@@ -359,9 +340,7 @@ export function ClientFormScreen({
                           <input
                             type="text"
                             value={row.qualityName}
-                            onChange={(e) =>
-                              updateQualityRow(index, { qualityName: e.target.value })
-                            }
+                            onChange={(e) => updateQualityRow(index, { qualityName: e.target.value })}
                             placeholder="Marka / Quality (e.g. CEP, Ali)"
                             aria-label={`Inward row ${index + 1} Marka`}
                             aria-invalid={Boolean(rowErr?.qualityName)}
@@ -385,13 +364,11 @@ export function ClientFormScreen({
                           <input
                             type="number"
                             inputMode="numeric"
-                            min={0}
+                            min={1}
                             step={1}
                             value={row.lotsSentRaw}
-                            onChange={(e) =>
-                              updateQualityRow(index, { lotsSentRaw: e.target.value })
-                            }
-                            placeholder="Than"
+                            onChange={(e) => updateQualityRow(index, { lotsSentRaw: e.target.value })}
+                            placeholder="Than *"
                             aria-label={`Inward row ${index + 1} Than`}
                             aria-invalid={Boolean(rowErr?.lotsSent)}
                             className={`min-h-[44px] w-full rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-2 text-sm font-bold font-mono tabular-nums text-center text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 ${
@@ -434,7 +411,6 @@ export function ClientFormScreen({
           )}
         </main>
 
-        {/* Bottom Pinned Material 3 Action Bar */}
         <div className="shrink-0 px-4 py-3 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant grid grid-cols-2 gap-3">
           <button
             type="button"

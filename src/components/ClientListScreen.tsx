@@ -551,7 +551,7 @@ export function ClientListScreen({
                         .slice(0, 3)
                         .map((q) => {
                           const qBal = Math.max(0, q.lotsSent - q.lotsProcessed);
-                          const balLabel = q.lotsSent > 0 && qBal === 0 ? 'NIL' : `${formatNumber(qBal)} bal`;
+                          const balLabel = q.lotsSent > 0 && qBal === 0 ? 'NIL' : `${formatNumber(qBal)} Than`;
                           return `${q.qualityName}: ${formatNumber(q.lotsProcessed)}/${formatNumber(q.lotsSent)} (${balLabel})`;
                         })
                         .join(' · ')}

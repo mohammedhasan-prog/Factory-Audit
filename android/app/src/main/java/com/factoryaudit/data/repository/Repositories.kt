@@ -43,47 +43,17 @@ interface ClientRepository {
         newValue: String? = null,
         note: String? = null,
     )
-    suspend fun setLotsProcessed(
-        clientId: String,
-        newValue: Int,
-        note: String? = null,
-    ): LotUpdateResult
-    suspend fun adjustLotsProcessed(
-        clientId: String,
-        delta: Int,
-        note: String? = null,
-    ): LotUpdateResult
-    suspend fun setLotsSent(
-        clientId: String,
-        newValue: Int,
-        note: String? = null,
-    ): LotUpdateResult
-    suspend fun setQualityLotsProcessed(
-        clientId: String,
-        qualityLotId: String,
-        newValue: Int,
-        note: String? = null,
-    ): LotUpdateResult
-    suspend fun adjustQualityLotsProcessed(
-        clientId: String,
-        qualityLotId: String,
-        delta: Int,
-        note: String? = null,
-    ): LotUpdateResult
-    suspend fun setQualityLotsSent(
-        clientId: String,
-        qualityLotId: String,
-        newValue: Int,
-        note: String? = null,
-    ): LotUpdateResult
-    suspend fun addQualityLot(
-        clientId: String,
-        qualityName: String,
-        lotsSent: Int,
-        note: String? = null,
-    ): LotUpdateResult
     suspend fun recordInwardEntry(
         clientId: String,
+        entryDate: Long,
+        lrNumber: String,
+        marka: String,
+        than: Int,
+        note: String? = null,
+    ): LotUpdateResult
+    suspend fun updateInwardEntry(
+        clientId: String,
+        entryId: String,
         entryDate: Long,
         lrNumber: String,
         marka: String,
@@ -97,6 +67,19 @@ interface ClientRepository {
         marka: String,
         than: Int,
         note: String? = null,
+    ): LotUpdateResult
+    suspend fun updateOutwardEntry(
+        clientId: String,
+        entryId: String,
+        entryDate: Long,
+        challanNumber: String,
+        marka: String,
+        than: Int,
+        note: String? = null,
+    ): LotUpdateResult
+    suspend fun deleteLedgerEntry(
+        clientId: String,
+        entryId: String,
     ): LotUpdateResult
     suspend fun softDeleteClient(client: ClientEntity, note: String? = null)
 }
