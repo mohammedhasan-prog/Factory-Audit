@@ -384,258 +384,337 @@ class AndroidPdfFileExporter @Inject constructor(
         }
         y += 26f
 
-        // --- 3a. Two-Column Party Ledger Register (Inward LR | Outward Challan) ---
-        val inwardEntries = ledgerEntries
-            .filter { it.entryType == LedgerEntryType.INWARD }
-            .sortedWith(compareBy<LedgerEntryEntity> { it.entryDate }.thenBy { it.createdAt })
-        val outwardEntries = ledgerEntries
-            .filter { it.entryType == LedgerEntryType.OUTWARD }
-            .sortedWith(compareBy<LedgerEntryEntity> { it.entryDate }.thenBy { it.createdAt })
-
-        if (inwardEntries.isNotEmpty() || outwardEntries.isNotEmpty()) {
-            ensureSpace(88f)
-            canvas.drawText(
-                "PARTY LEDGER REGISTER — INWARD (LR) | OUTWARD (CHALLAN)",
-                MARGIN_X,
-                y,
-                sectionTitlePaint,
+        // --- 3a. Marka-Wise Two-Column Party Ledger Register (Inward LR | Outward Challan) ---
+        if (ledgerEntries.isNotEmpty()) {
+            data class MarkaLedgerBucket(
+                val displayName: String,
+                val entries: MutableList<LedgerEntryEntity> = mutableListOf(),
             )
-            y += 10f
 
-            val sortedChronological = ledgerEntries.sortedWith(
-                compareBy<LedgerEntryEntity> { it.entryDate }
-                    .thenBy { if (it.entryType == LedgerEntryType.INWARD) 0 else 1 }
-                    .thenBy { it.createdAt },
-            )
-            val runningBalanceByOutwardId = mutableMapOf<String, Int>()
-            var runningBal = 0
-            sortedChronological.forEach { entry ->
-                if (entry.entryType == LedgerEntryType.INWARD) {
-                    runningBal += entry.than
-                } else {
-                    runningBal -= entry.than
-                    runningBalanceByOutwardId[entry.id] = runningBal.coerceAtLeast(0)
+            val bucketMap = linkedMapOf<String, MarkaLedgerBucket>()
+            qualityLots.forEach { q ->
+                val clean = q.qualityName.trim()
+                if (clean.isNotEmpty()) {
+                    bucketMap.putIfAbsent(clean.lowercase(Locale.ROOT), MarkaLedgerBucket(displayName = clean))
                 }
             }
-
-            val halfWidthLeft = 248f
-            val midX = MARGIN_X + halfWidthLeft
-            val inDateW = 44f
-            val inRefW = 98f
-            val inMarkaW = 58f
-
-            val outDateW = 44f
-            val outRefW = 82f
-            val outMarkaW = 56f
-            val outBalW = 48f
-
-            val subHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = 8f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            ledgerEntries.forEach { entry ->
+                val clean = entry.marka.trim().ifEmpty { "General" }
+                val key = clean.lowercase(Locale.ROOT)
+                val bucket = bucketMap.getOrPut(key) { MarkaLedgerBucket(displayName = clean) }
+                bucket.entries.add(entry)
             }
-            val smallCellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = slateText
-                textSize = 8f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            }
-            val smallBoldRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = slateText
-                textSize = 8f
-                textAlign = Paint.Align.RIGHT
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            val colHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = navy
-                textSize = 7.5f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            val colHeaderRightPaint = Paint(colHeaderPaint).apply {
-                textAlign = Paint.Align.RIGHT
-            }
-            val tealOutward = Color.rgb(15, 76, 92)
+            val markaBuckets = bucketMap.values.filter { it.entries.isNotEmpty() }
 
-            fun drawLedgerHeader() {
-                // Top split banner
-                fillPaint.color = navy
-                canvas.drawRect(MARGIN_X, y, midX, y + 18f, fillPaint)
-                fillPaint.color = tealOutward
-                canvas.drawRect(midX, y, PAGE_WIDTH - MARGIN_X, y + 18f, fillPaint)
-                canvas.drawText("INWARD (MAAL AAYA / L.R.)", MARGIN_X + 6f, y + 12f, subHeaderPaint)
-                canvas.drawText("OUTWARD (CHALLAN DISPATCH)", midX + 6f, y + 12f, subHeaderPaint)
-                y += 18f
+            if (markaBuckets.isNotEmpty()) {
+                ensureSpace(108f)
+                canvas.drawText(
+                    "PARTY LEDGER REGISTER — MARKA-WISE (INWARD | OUTWARD)",
+                    MARGIN_X,
+                    y,
+                    sectionTitlePaint,
+                )
+                y += 10f
 
-                // Column titles
-                fillPaint.color = trackGray
-                canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 18f, fillPaint)
-                strokePaint.color = borderLight
-                canvas.drawLine(MARGIN_X, y + 18f, PAGE_WIDTH - MARGIN_X, y + 18f, strokePaint)
-                strokePaint.color = navy
-                canvas.drawLine(midX, y - 18f, midX, y + 18f, strokePaint)
+                val halfWidthLeft = 252f
+                val midX = MARGIN_X + halfWidthLeft
+                val inDateW = 46f
+                val inRefW = 156f
 
-                // Left columns
-                var lx = MARGIN_X + 4f
-                canvas.drawText("DATE", lx, y + 12f, colHeaderPaint)
-                lx += inDateW
-                canvas.drawText("L.R. NO.", lx, y + 12f, colHeaderPaint)
-                lx += inRefW
-                canvas.drawText("MARKA", lx, y + 12f, colHeaderPaint)
-                canvas.drawText("THAN", midX - 5f, y + 12f, colHeaderRightPaint)
+                val outDateW = 46f
+                val outRefW = 121f
+                val outBalW = 52f
 
-                // Right columns
-                var rx = midX + 5f
-                canvas.drawText("DATE", rx, y + 12f, colHeaderPaint)
-                rx += outDateW
-                canvas.drawText("CH. NO.", rx, y + 12f, colHeaderPaint)
-                rx += outRefW
-                canvas.drawText("MARKA", rx, y + 12f, colHeaderPaint)
-                canvas.drawText("THAN", PAGE_WIDTH - MARGIN_X - outBalW - 5f, y + 12f, colHeaderRightPaint)
-                canvas.drawText("BAL.", PAGE_WIDTH - MARGIN_X - 5f, y + 12f, colHeaderRightPaint)
-                y += 18f
-            }
+                val subHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 8.5f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val markaStripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = navy
+                    textSize = 9f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val markaStripRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 8.5f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val smallCellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = slateText
+                    textSize = 8f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                }
+                val smallBoldRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = slateText
+                    textSize = 8f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val colHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = navy
+                    textSize = 7.5f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val colHeaderRightPaint = Paint(colHeaderPaint).apply {
+                    textAlign = Paint.Align.RIGHT
+                }
+                val tealOutward = Color.rgb(15, 76, 92)
+                val markaBandFill = Color.rgb(224, 231, 255)
 
-            drawLedgerHeader()
-
-            val rowCount = maxOf(inwardEntries.size, outwardEntries.size)
-            for (i in 0 until rowCount) {
-                val inRow = inwardEntries.getOrNull(i)
-                val outRow = outwardEntries.getOrNull(i)
-
-                val inRefLines = if (inRow != null) {
-                    wrapText(inRow.refNumber.ifBlank { "—" }, smallCellPaint, inRefW - 6f)
-                } else emptyList()
-                val inMarkaLines = if (inRow != null) {
-                    wrapText(inRow.marka, smallCellPaint, inMarkaW - 6f)
-                } else emptyList()
-                val outRefLines = if (outRow != null) {
-                    wrapText(outRow.refNumber.ifBlank { "—" }, smallCellPaint, outRefW - 6f)
-                } else emptyList()
-                val outMarkaLines = if (outRow != null) {
-                    wrapText(outRow.marka, smallCellPaint, outMarkaW - 6f)
-                } else emptyList()
-
-                val maxLines = maxOf(1, inRefLines.size, inMarkaLines.size, outRefLines.size, outMarkaLines.size)
-                val rowH = (maxLines * 11f) + 9f
-
-                if (y + rowH > PAGE_HEIGHT - BOTTOM_LIMIT) {
-                    startNextPage()
-                    drawLedgerHeader()
+                fun drawTopInwardOutwardHeader() {
+                    fillPaint.color = navy
+                    canvas.drawRect(MARGIN_X, y, midX, y + 19f, fillPaint)
+                    fillPaint.color = tealOutward
+                    canvas.drawRect(midX, y, PAGE_WIDTH - MARGIN_X, y + 19f, fillPaint)
+                    canvas.drawText("INWARD (L.R. / MAAL AAYA)", MARGIN_X + 6f, y + 13f, subHeaderPaint)
+                    canvas.drawText("OUTWARD (CHALLAN DISPATCH)", midX + 6f, y + 13f, subHeaderPaint)
+                    strokePaint.color = Color.WHITE
+                    canvas.drawLine(midX, y, midX, y + 19f, strokePaint)
+                    y += 19f
                 }
 
-                if (i % 2 == 1) {
-                    fillPaint.color = surfaceTint
-                    canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, fillPaint)
-                }
+                fun drawMarkaSectionHeader(markaLabel: String, markaBalText: String, markaIsNil: Boolean) {
+                    // Split Marka header bar matching paper Khata: left "MARKA - AA" | right "MARKA - AA"
+                    fillPaint.color = markaBandFill
+                    canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 19f, fillPaint)
+                    strokePaint.color = navy
+                    canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 19f, strokePaint)
+                    canvas.drawLine(midX, y, midX, y + 19f, strokePaint)
 
-                // Borders
-                strokePaint.color = borderLight
-                canvas.drawLine(MARGIN_X, y + rowH, PAGE_WIDTH - MARGIN_X, y + rowH, strokePaint)
-                canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowH, strokePaint)
-                canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, strokePaint)
-                strokePaint.color = navy
-                canvas.drawLine(midX, y, midX, y + rowH, strokePaint)
-
-                if (inRow != null) {
-                    var lx = MARGIN_X + 4f
-                    canvas.drawText(formatShortRegisterDate(inRow.entryDate), lx, y + 12f, smallCellPaint)
-                    lx += inDateW
-                    var ly = y + 12f
-                    inRefLines.forEach { line ->
-                        canvas.drawText(line, lx, ly, smallCellPaint)
-                        ly += 11f
-                    }
-                    lx += inRefW
-                    ly = y + 12f
-                    inMarkaLines.forEach { line ->
-                        canvas.drawText(line, lx, ly, smallCellPaint)
-                        ly += 11f
-                    }
-                    smallBoldRightPaint.color = navy
-                    canvas.drawText(Formatters.formatInt(inRow.than), midX - 5f, y + 12f, smallBoldRightPaint)
-                }
-
-                if (outRow != null) {
-                    var rx = midX + 5f
-                    canvas.drawText(formatShortRegisterDate(outRow.entryDate), rx, y + 12f, smallCellPaint)
-                    rx += outDateW
-                    var ry = y + 12f
-                    outRefLines.forEach { line ->
-                        canvas.drawText(line, rx, ry, smallCellPaint)
-                        ry += 11f
-                    }
-                    rx += outRefW
-                    ry = y + 12f
-                    outMarkaLines.forEach { line ->
-                        canvas.drawText(line, rx, ry, smallCellPaint)
-                        ry += 11f
-                    }
-                    smallBoldRightPaint.color = green
+                    val cleanUpper = markaLabel.uppercase(Locale.ROOT)
                     canvas.drawText(
-                        Formatters.formatInt(outRow.than),
-                        PAGE_WIDTH - MARGIN_X - outBalW - 5f,
-                        y + 12f,
-                        smallBoldRightPaint,
+                        ellipsize("MARKA - $cleanUpper", markaStripPaint, halfWidthLeft - 14f),
+                        MARGIN_X + 6f,
+                        y + 13f,
+                        markaStripPaint,
                     )
-                    val balValue = runningBalanceByOutwardId[outRow.id] ?: 0
-                    smallBoldRightPaint.color = if (balValue == 0) green else amber
-                    val balLabel = if (balValue == 0) "NIL" else Formatters.formatInt(balValue)
-                    canvas.drawText(balLabel, PAGE_WIDTH - MARGIN_X - 5f, y + 12f, smallBoldRightPaint)
+                    val outBalBadgeW = markaStripRightPaint.measureText(markaBalText) + 12f
+                    canvas.drawText(
+                        ellipsize("MARKA - $cleanUpper", markaStripPaint, (PAGE_WIDTH - MARGIN_X - midX) - outBalBadgeW - 10f),
+                        midX + 6f,
+                        y + 13f,
+                        markaStripPaint,
+                    )
+                    markaStripRightPaint.color = if (markaIsNil) green else amber
+                    canvas.drawText(markaBalText, PAGE_WIDTH - MARGIN_X - 6f, y + 13f, markaStripRightPaint)
+                    y += 19f
+
+                    // Column titles row
+                    fillPaint.color = trackGray
+                    canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 17f, fillPaint)
+                    strokePaint.color = borderLight
+                    canvas.drawLine(MARGIN_X, y + 17f, PAGE_WIDTH - MARGIN_X, y + 17f, strokePaint)
+                    canvas.drawLine(MARGIN_X, y, MARGIN_X, y + 17f, strokePaint)
+                    canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 17f, strokePaint)
+                    strokePaint.color = navy
+                    canvas.drawLine(midX, y, midX, y + 17f, strokePaint)
+
+                    var lx = MARGIN_X + 5f
+                    canvas.drawText("DATE", lx, y + 11.5f, colHeaderPaint)
+                    lx += inDateW
+                    canvas.drawText("L.R. NO.", lx, y + 11.5f, colHeaderPaint)
+                    canvas.drawText("THAN", midX - 6f, y + 11.5f, colHeaderRightPaint)
+
+                    var rx = midX + 6f
+                    canvas.drawText("DATE", rx, y + 11.5f, colHeaderPaint)
+                    rx += outDateW
+                    canvas.drawText("CH. NO.", rx, y + 11.5f, colHeaderPaint)
+                    canvas.drawText("THAN", PAGE_WIDTH - MARGIN_X - outBalW - 6f, y + 11.5f, colHeaderRightPaint)
+                    canvas.drawText("BAL.", PAGE_WIDTH - MARGIN_X - 6f, y + 11.5f, colHeaderRightPaint)
+                    y += 17f
                 }
 
-                y += rowH
-            }
+                markaBuckets.forEachIndexed { bucketIdx, bucket ->
+                    val markaChronological = bucket.entries.sortedWith(
+                        compareBy<LedgerEntryEntity> { it.entryDate }
+                            .thenBy { if (it.entryType == LedgerEntryType.INWARD) 0 else 1 }
+                            .thenBy { it.createdAt },
+                    )
+                    val runningBalanceByOutwardId = mutableMapOf<String, Int>()
+                    var runningBal = 0
+                    markaChronological.forEach { entry ->
+                        if (entry.entryType == LedgerEntryType.INWARD) {
+                            runningBal += entry.than
+                        } else {
+                            runningBal -= entry.than
+                            runningBalanceByOutwardId[entry.id] = runningBal.coerceAtLeast(0)
+                        }
+                    }
 
-            // Ledger Totals Row
-            ensureSpace(50f)
-            val totalInwardThan = inwardEntries.sumOf { it.than }
-            val totalOutwardThan = outwardEntries.sumOf { it.than }
-            val registerBalance = (totalInwardThan - totalOutwardThan).coerceAtLeast(0)
-            val registerNil = totalInwardThan > 0 && registerBalance == 0
+                    val groupInward = bucket.entries
+                        .filter { it.entryType == LedgerEntryType.INWARD }
+                        .sortedWith(compareBy<LedgerEntryEntity> { it.entryDate }.thenBy { it.createdAt })
+                    val groupOutward = bucket.entries
+                        .filter { it.entryType == LedgerEntryType.OUTWARD }
+                        .sortedWith(compareBy<LedgerEntryEntity> { it.entryDate }.thenBy { it.createdAt })
 
-            fillPaint.color = trackGray
-            canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 22f, fillPaint)
-            strokePaint.color = navy
-            canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 22f, strokePaint)
-            canvas.drawLine(midX, y, midX, y + 22f, strokePaint)
+                    val markaInwardTotal = groupInward.sumOf { it.than }
+                    val markaOutwardTotal = groupOutward.sumOf { it.than }
+                    val markaBalance = (markaInwardTotal - markaOutwardTotal).coerceAtLeast(0)
+                    val markaNil = markaInwardTotal > 0 && markaBalance == 0
+                    val markaBalTag = if (markaNil) "NIL" else "Bal: ${Formatters.formatInt(markaBalance)}"
 
-            val totalLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = navy
-                textSize = 8.5f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            val totalRightPaint = Paint(totalLabelPaint).apply {
-                textAlign = Paint.Align.RIGHT
-            }
-            canvas.drawText("TOTAL INWARD (${inwardEntries.size})", MARGIN_X + 6f, y + 14f, totalLabelPaint)
-            canvas.drawText("${Formatters.formatInt(totalInwardThan)} Than", midX - 5f, y + 14f, totalRightPaint)
-            canvas.drawText("TOTAL OUTWARD (${outwardEntries.size})", midX + 6f, y + 14f, totalLabelPaint)
-            totalRightPaint.color = green
-            canvas.drawText(
-                "${Formatters.formatInt(totalOutwardThan)} Than",
-                PAGE_WIDTH - MARGIN_X - 5f,
-                y + 14f,
-                totalRightPaint,
-            )
-            y += 22f
+                    // Keep Inward|Outward banner + Marka banner + column header + at least 1 row together
+                    val pageBeforeSection = pageNumber
+                    ensureSpace(108f)
+                    if (bucketIdx == 0 || pageNumber != pageBeforeSection) {
+                        drawTopInwardOutwardHeader()
+                    }
+                    drawMarkaSectionHeader(
+                        markaLabel = bucket.displayName,
+                        markaBalText = markaBalTag,
+                        markaIsNil = markaNil,
+                    )
 
-            // Closing Balance Strip
-            val balRect = RectF(MARGIN_X, y + 4f, PAGE_WIDTH - MARGIN_X, y + 26f)
-            fillPaint.color = if (registerNil) Color.rgb(220, 252, 231) else Color.rgb(254, 243, 199)
-            canvas.drawRoundRect(balRect, 5f, 5f, fillPaint)
-            strokePaint.color = if (registerNil) green else amber
-            canvas.drawRoundRect(balRect, 5f, 5f, strokePaint)
-            val balTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (registerNil) green else Color.rgb(146, 64, 14)
-                textSize = 9.5f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    val rowCount = maxOf(1, groupInward.size, groupOutward.size)
+                    for (i in 0 until rowCount) {
+                        val inRow = groupInward.getOrNull(i)
+                        val outRow = groupOutward.getOrNull(i)
+
+                        val inRefLines = if (inRow != null) {
+                            wrapText(inRow.refNumber.ifBlank { "—" }, smallCellPaint, inRefW - 6f)
+                        } else emptyList()
+                        val outRefLines = if (outRow != null) {
+                            wrapText(outRow.refNumber.ifBlank { "—" }, smallCellPaint, outRefW - 6f)
+                        } else emptyList()
+
+                        val maxLines = maxOf(1, inRefLines.size, outRefLines.size)
+                        val rowH = (maxLines * 11f) + 9f
+
+                        if (y + rowH > PAGE_HEIGHT - BOTTOM_LIMIT) {
+                            startNextPage()
+                            drawTopInwardOutwardHeader()
+                            drawMarkaSectionHeader(
+                                markaLabel = "${bucket.displayName} (cont.)",
+                                markaBalText = markaBalTag,
+                                markaIsNil = markaNil,
+                            )
+                        }
+
+                        if (i % 2 == 1) {
+                            fillPaint.color = surfaceTint
+                            canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, fillPaint)
+                        }
+
+                        strokePaint.color = borderLight
+                        canvas.drawLine(MARGIN_X, y + rowH, PAGE_WIDTH - MARGIN_X, y + rowH, strokePaint)
+                        canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowH, strokePaint)
+                        canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, strokePaint)
+                        strokePaint.color = navy
+                        canvas.drawLine(midX, y, midX, y + rowH, strokePaint)
+
+                        if (inRow != null) {
+                            var lx = MARGIN_X + 5f
+                            canvas.drawText(formatShortRegisterDate(inRow.entryDate), lx, y + 12f, smallCellPaint)
+                            lx += inDateW
+                            var ly = y + 12f
+                            inRefLines.forEach { line ->
+                                canvas.drawText(line, lx, ly, smallCellPaint)
+                                ly += 11f
+                            }
+                            smallBoldRightPaint.color = navy
+                            canvas.drawText(Formatters.formatInt(inRow.than), midX - 6f, y + 12f, smallBoldRightPaint)
+                        }
+
+                        if (outRow != null) {
+                            var rx = midX + 6f
+                            canvas.drawText(formatShortRegisterDate(outRow.entryDate), rx, y + 12f, smallCellPaint)
+                            rx += outDateW
+                            var ry = y + 12f
+                            outRefLines.forEach { line ->
+                                canvas.drawText(line, rx, ry, smallCellPaint)
+                                ry += 11f
+                            }
+                            smallBoldRightPaint.color = green
+                            canvas.drawText(
+                                Formatters.formatInt(outRow.than),
+                                PAGE_WIDTH - MARGIN_X - outBalW - 6f,
+                                y + 12f,
+                                smallBoldRightPaint,
+                            )
+                            val balValue = runningBalanceByOutwardId[outRow.id] ?: 0
+                            smallBoldRightPaint.color = if (balValue == 0) green else amber
+                            val balLabel = if (balValue == 0) "NIL" else Formatters.formatInt(balValue)
+                            canvas.drawText(balLabel, PAGE_WIDTH - MARGIN_X - 6f, y + 12f, smallBoldRightPaint)
+                        }
+
+                        y += rowH
+                    }
+
+                    // Per-Marka Subtotal Row
+                    ensureSpace(34f)
+                    fillPaint.color = trackGray
+                    canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 20f, fillPaint)
+                    strokePaint.color = navy
+                    canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 20f, strokePaint)
+                    canvas.drawLine(midX, y, midX, y + 20f, strokePaint)
+
+                    val totalLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = navy
+                        textSize = 8f
+                        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    }
+                    val totalRightPaint = Paint(totalLabelPaint).apply {
+                        textAlign = Paint.Align.RIGHT
+                    }
+                    canvas.drawText(
+                        ellipsize("TOTAL ${bucket.displayName} INWARD (${groupInward.size})", totalLabelPaint, halfWidthLeft - 72f),
+                        MARGIN_X + 6f,
+                        y + 13f,
+                        totalLabelPaint,
+                    )
+                    canvas.drawText("${Formatters.formatInt(markaInwardTotal)} Than", midX - 6f, y + 13f, totalRightPaint)
+
+                    val rightSubSummary = if (markaNil) "NIL" else "${Formatters.formatInt(markaBalance)}"
+                    canvas.drawText(
+                        ellipsize("OUTWARD (${groupOutward.size})", totalLabelPaint, 95f),
+                        midX + 6f,
+                        y + 13f,
+                        totalLabelPaint,
+                    )
+                    totalRightPaint.color = green
+                    canvas.drawText(
+                        Formatters.formatInt(markaOutwardTotal),
+                        PAGE_WIDTH - MARGIN_X - outBalW - 6f,
+                        y + 13f,
+                        totalRightPaint,
+                    )
+                    totalRightPaint.color = if (markaNil) green else amber
+                    canvas.drawText(
+                        rightSubSummary,
+                        PAGE_WIDTH - MARGIN_X - 6f,
+                        y + 13f,
+                        totalRightPaint,
+                    )
+                    y += 30f
+                }
+
+                // Grand Closing Balance Strip across all Markas
+                ensureSpace(34f)
+                val totalInwardThan = ledgerEntries.filter { it.entryType == LedgerEntryType.INWARD }.sumOf { it.than }
+                val totalOutwardThan = ledgerEntries.filter { it.entryType == LedgerEntryType.OUTWARD }.sumOf { it.than }
+                val registerBalance = (totalInwardThan - totalOutwardThan).coerceAtLeast(0)
+                val registerNil = totalInwardThan > 0 && registerBalance == 0
+
+                val balRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 24f)
+                fillPaint.color = if (registerNil) Color.rgb(220, 252, 231) else Color.rgb(254, 243, 199)
+                canvas.drawRoundRect(balRect, 5f, 5f, fillPaint)
+                strokePaint.color = if (registerNil) green else amber
+                canvas.drawRoundRect(balRect, 5f, 5f, strokePaint)
+                val balTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (registerNil) green else Color.rgb(146, 64, 14)
+                    textSize = 9.5f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val balSummaryText = if (registerNil) {
+                    "TOTAL CLOSING BALANCE: NIL (All Markas Settled · ${Formatters.formatInt(totalInwardThan)} Than)"
+                } else {
+                    "TOTAL CLOSING BALANCE: ${Formatters.formatInt(registerBalance)} Than Pending (In ${Formatters.formatInt(totalInwardThan)} · Out ${Formatters.formatInt(totalOutwardThan)})"
+                }
+                canvas.drawText(balSummaryText, MARGIN_X + 10f, y + 15.5f, balTextPaint)
+                y += 36f
             }
-            val balSummaryText = if (registerNil) {
-                "CLOSING BALANCE: NIL (Account Settled)"
-            } else {
-                "CLOSING BALANCE: ${Formatters.formatInt(registerBalance)} Than Pending"
-            }
-            canvas.drawText(balSummaryText, MARGIN_X + 10f, y + 18f, balTextPaint)
-            y += 38f
         }
 
         // --- 3b. Marka / Quality-Wise Stock Breakdown Table ---

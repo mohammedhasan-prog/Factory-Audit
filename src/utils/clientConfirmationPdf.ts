@@ -27,6 +27,7 @@ const HEADER_SUB: Rgb = [203 / 255, 213 / 255, 225 / 255];
 const BORDER: Rgb = [203 / 255, 213 / 255, 225 / 255];
 const SURFACE: Rgb = [248 / 255, 250 / 255, 252 / 255];
 const TRACK: Rgb = [226 / 255, 232 / 255, 240 / 255];
+const MARKA_BAND: Rgb = [224 / 255, 231 / 255, 255 / 255];
 const GREEN: Rgb = [22 / 255, 163 / 255, 74 / 255];
 const GREEN_SOFT: Rgb = [220 / 255, 252 / 255, 231 / 255];
 const AMBER: Rgb = [217 / 255, 119 / 255, 6 / 255];
@@ -366,213 +367,297 @@ export function buildClientConfirmationPdfBytes(
   }
   y += 28;
 
-  // 3a. Two-Column Party Ledger Register (Inward LR | Outward Challan + Running BAL.)
+  // 3a. Marka-Wise Two-Column Party Ledger Register (Inward LR | Outward Challan + Running BAL.)
   const ledgerEntries = client.ledgerEntries ?? [];
-  const chronologicalEntries = [...ledgerEntries].sort(
-    (a, b) =>
-      a.date - b.date ||
-      (a.type === LedgerEntryType.INWARD ? 0 : 1) -
-        (b.type === LedgerEntryType.INWARD ? 0 : 1) ||
-      a.createdAt - b.createdAt,
-  );
-  const runningBalanceByOutwardId = new Map<string, number>();
-  let runningBal = 0;
-  for (const entry of chronologicalEntries) {
-    if (entry.type === LedgerEntryType.INWARD) {
-      runningBal += entry.than;
-    } else {
-      runningBal -= entry.than;
-      runningBalanceByOutwardId.set(entry.id, Math.max(0, runningBal));
+  if (ledgerEntries.length > 0) {
+    const bucketMap = new Map<string, { displayName: string; entries: typeof ledgerEntries }>();
+    for (const q of client.qualityLots ?? []) {
+      const clean = q.qualityName.trim();
+      if (clean && !bucketMap.has(clean.toLowerCase())) {
+        bucketMap.set(clean.toLowerCase(), { displayName: clean, entries: [] });
+      }
     }
-  }
+    for (const entry of ledgerEntries) {
+      const clean = entry.marka.trim() || 'General';
+      const key = clean.toLowerCase();
+      let bucket = bucketMap.get(key);
+      if (!bucket) {
+        bucket = { displayName: clean, entries: [] };
+        bucketMap.set(key, bucket);
+      }
+      bucket.entries.push(entry);
+    }
+    const markaBuckets = Array.from(bucketMap.values()).filter((b) => b.entries.length > 0);
 
-  const inwardRows = ledgerEntries
-    .filter((e) => e.type === LedgerEntryType.INWARD)
-    .sort((a, b) => a.date - b.date || a.createdAt - b.createdAt);
-  const outwardRows = ledgerEntries
-    .filter((e) => e.type === LedgerEntryType.OUTWARD)
-    .sort((a, b) => a.date - b.date || a.createdAt - b.createdAt);
-
-  if (inwardRows.length > 0 || outwardRows.length > 0) {
-    ensureSpace(88);
-    page.text(
-      'PARTY LEDGER REGISTER - INWARD (LR) | OUTWARD (CHALLAN)',
-      MARGIN_X,
-      y,
-      11,
-      NAVY,
-      { bold: true },
-    );
-    y += 10;
-
-    const halfWidthLeft = 248;
-    const halfWidthRight = CONTENT_WIDTH - halfWidthLeft;
-    const midX = MARGIN_X + halfWidthLeft;
-    const inDateW = 44;
-    const inRefW = 98;
-    const inMarkaW = 58;
-
-    const outDateW = 44;
-    const outRefW = 82;
-    const outMarkaW = 56;
-    const outBalW = 48;
-
-    const drawLedgerHeader = () => {
-      page.fillRect(MARGIN_X, y, halfWidthLeft, 18, NAVY);
-      page.fillRect(midX, y, halfWidthRight, 18, TEAL_OUTWARD);
-      page.text('INWARD (MAAL AAYA / L.R.)', MARGIN_X + 6, y + 12, 8, WHITE, { bold: true });
-      page.text('OUTWARD (CHALLAN DISPATCH)', midX + 6, y + 12, 8, WHITE, { bold: true });
-      y += 18;
-
-      page.fillRect(MARGIN_X, y, CONTENT_WIDTH, 18, TRACK);
-      page.line(MARGIN_X, y + 18, PAGE_WIDTH - MARGIN_X, y + 18, BORDER, 0.7);
-      page.line(midX, y - 18, midX, y + 18, NAVY, 0.9);
-
-      let lx = MARGIN_X + 4;
-      page.text('DATE', lx, y + 12, 7.5, NAVY, { bold: true });
-      lx += inDateW;
-      page.text('L.R. NO.', lx, y + 12, 7.5, NAVY, { bold: true });
-      lx += inRefW;
-      page.text('MARKA', lx, y + 12, 7.5, NAVY, { bold: true });
-      page.text('THAN', midX - 5, y + 12, 7.5, NAVY, { bold: true, align: 'right' });
-
-      let rx = midX + 5;
-      page.text('DATE', rx, y + 12, 7.5, NAVY, { bold: true });
-      rx += outDateW;
-      page.text('CH. NO.', rx, y + 12, 7.5, NAVY, { bold: true });
-      rx += outRefW;
-      page.text('MARKA', rx, y + 12, 7.5, NAVY, { bold: true });
-      page.text('THAN', PAGE_WIDTH - MARGIN_X - outBalW - 5, y + 12, 7.5, NAVY, {
-        bold: true,
-        align: 'right',
-      });
-      page.text('BAL.', PAGE_WIDTH - MARGIN_X - 5, y + 12, 7.5, NAVY, {
-        bold: true,
-        align: 'right',
-      });
-      y += 18;
-    };
-
-    drawLedgerHeader();
-
-    const rowCount = Math.max(inwardRows.length, outwardRows.length);
-    for (let i = 0; i < rowCount; i += 1) {
-      const inRow = inwardRows[i];
-      const outRow = outwardRows[i];
-
-      const inRefLines = inRow ? wrapText(inRow.refNumber || '-', 8, inRefW - 6) : [];
-      const inMarkaLines = inRow ? wrapText(inRow.marka, 8, inMarkaW - 6) : [];
-      const outRefLines = outRow ? wrapText(outRow.refNumber || '-', 8, outRefW - 6) : [];
-      const outMarkaLines = outRow ? wrapText(outRow.marka, 8, outMarkaW - 6) : [];
-
-      const maxLines = Math.max(
-        1,
-        inRefLines.length,
-        inMarkaLines.length,
-        outRefLines.length,
-        outMarkaLines.length,
+    if (markaBuckets.length > 0) {
+      ensureSpace(108);
+      page.text(
+        'PARTY LEDGER REGISTER - MARKA-WISE (INWARD | OUTWARD)',
+        MARGIN_X,
+        y,
+        11,
+        NAVY,
+        { bold: true },
       );
-      const rowH = maxLines * 11 + 9;
+      y += 10;
 
-      if (y + rowH > PAGE_HEIGHT - BOTTOM_LIMIT) {
-        startNextPage();
-        drawLedgerHeader();
-      }
+      const halfWidthLeft = 252;
+      const halfWidthRight = CONTENT_WIDTH - halfWidthLeft;
+      const midX = MARGIN_X + halfWidthLeft;
+      const inDateW = 46;
+      const inRefW = 156;
 
-      if (i % 2 === 1) {
-        page.fillRect(MARGIN_X, y, CONTENT_WIDTH, rowH, SURFACE);
-      }
+      const outDateW = 46;
+      const outRefW = 121;
+      const outBalW = 52;
 
-      page.line(MARGIN_X, y + rowH, PAGE_WIDTH - MARGIN_X, y + rowH, BORDER, 0.55);
-      page.line(MARGIN_X, y, MARGIN_X, y + rowH, BORDER, 0.55);
-      page.line(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, BORDER, 0.55);
-      page.line(midX, y, midX, y + rowH, NAVY, 0.9);
+      const drawTopInwardOutwardHeader = () => {
+        page.fillRect(MARGIN_X, y, halfWidthLeft, 19, NAVY);
+        page.fillRect(midX, y, halfWidthRight, 19, TEAL_OUTWARD);
+        page.text('INWARD (L.R. / MAAL AAYA)', MARGIN_X + 6, y + 13, 8.5, WHITE, { bold: true });
+        page.text('OUTWARD (CHALLAN DISPATCH)', midX + 6, y + 13, 8.5, WHITE, { bold: true });
+        page.line(midX, y, midX, y + 19, WHITE, 0.8);
+        y += 19;
+      };
 
-      if (inRow) {
-        let lx = MARGIN_X + 4;
-        page.text(formatShortRegisterDate(inRow.date), lx, y + 12, 8, SLATE);
-        lx += inDateW;
-        let ly = y + 12;
-        for (const line of inRefLines) {
-          page.text(line, lx, ly, 8, SLATE);
-          ly += 11;
-        }
-        lx += inRefW;
-        ly = y + 12;
-        for (const line of inMarkaLines) {
-          page.text(line, lx, ly, 8, SLATE);
-          ly += 11;
-        }
-        page.text(formatNumber(inRow.than), midX - 5, y + 12, 8, NAVY, { bold: true, align: 'right' });
-      }
+      const drawMarkaSectionHeader = (
+        markaLabel: string,
+        markaBalText: string,
+        markaIsNil: boolean,
+      ) => {
+        page.fillRect(MARGIN_X, y, CONTENT_WIDTH, 19, MARKA_BAND);
+        page.strokeRect(MARGIN_X, y, CONTENT_WIDTH, 19, NAVY, 0.8);
+        page.line(midX, y, midX, y + 19, NAVY, 0.9);
 
-      if (outRow) {
-        let rx = midX + 5;
-        page.text(formatShortRegisterDate(outRow.date), rx, y + 12, 8, SLATE);
-        rx += outDateW;
-        let ry = y + 12;
-        for (const line of outRefLines) {
-          page.text(line, rx, ry, 8, SLATE);
-          ry += 11;
-        }
-        rx += outRefW;
-        ry = y + 12;
-        for (const line of outMarkaLines) {
-          page.text(line, rx, ry, 8, SLATE);
-          ry += 11;
-        }
-        page.text(formatNumber(outRow.than), PAGE_WIDTH - MARGIN_X - outBalW - 5, y + 12, 8, GREEN, {
+        const cleanUpper = markaLabel.toUpperCase();
+        page.text(
+          ellipsize(`MARKA - ${cleanUpper}`, 9, halfWidthLeft - 14, true),
+          MARGIN_X + 6,
+          y + 13,
+          9,
+          NAVY,
+          { bold: true },
+        );
+        const balBadgeW = estimateTextWidth(markaBalText, 8.5, true) + 12;
+        page.text(
+          ellipsize(`MARKA - ${cleanUpper}`, 9, halfWidthRight - balBadgeW - 10, true),
+          midX + 6,
+          y + 13,
+          9,
+          NAVY,
+          { bold: true },
+        );
+        page.text(markaBalText, PAGE_WIDTH - MARGIN_X - 6, y + 13, 8.5, markaIsNil ? GREEN : AMBER, {
           bold: true,
           align: 'right',
         });
-        const balVal = runningBalanceByOutwardId.get(outRow.id) ?? 0;
+        y += 19;
+
+        page.fillRect(MARGIN_X, y, CONTENT_WIDTH, 17, TRACK);
+        page.line(MARGIN_X, y + 17, PAGE_WIDTH - MARGIN_X, y + 17, BORDER, 0.7);
+        page.line(MARGIN_X, y, MARGIN_X, y + 17, BORDER, 0.7);
+        page.line(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 17, BORDER, 0.7);
+        page.line(midX, y, midX, y + 17, NAVY, 0.9);
+
+        let lx = MARGIN_X + 5;
+        page.text('DATE', lx, y + 11.5, 7.5, NAVY, { bold: true });
+        lx += inDateW;
+        page.text('L.R. NO.', lx, y + 11.5, 7.5, NAVY, { bold: true });
+        page.text('THAN', midX - 6, y + 11.5, 7.5, NAVY, { bold: true, align: 'right' });
+
+        let rx = midX + 6;
+        page.text('DATE', rx, y + 11.5, 7.5, NAVY, { bold: true });
+        rx += outDateW;
+        page.text('CH. NO.', rx, y + 11.5, 7.5, NAVY, { bold: true });
+        page.text('THAN', PAGE_WIDTH - MARGIN_X - outBalW - 6, y + 11.5, 7.5, NAVY, {
+          bold: true,
+          align: 'right',
+        });
+        page.text('BAL.', PAGE_WIDTH - MARGIN_X - 6, y + 11.5, 7.5, NAVY, {
+          bold: true,
+          align: 'right',
+        });
+        y += 17;
+      };
+
+      markaBuckets.forEach((bucket, bucketIdx) => {
+        const markaChrono = [...bucket.entries].sort(
+          (a, b) =>
+            a.date - b.date ||
+            (a.type === LedgerEntryType.INWARD ? 0 : 1) -
+              (b.type === LedgerEntryType.INWARD ? 0 : 1) ||
+            a.createdAt - b.createdAt,
+        );
+        const runningBalanceByOutwardId = new Map<string, number>();
+        let runningBal = 0;
+        for (const entry of markaChrono) {
+          if (entry.type === LedgerEntryType.INWARD) {
+            runningBal += entry.than;
+          } else {
+            runningBal -= entry.than;
+            runningBalanceByOutwardId.set(entry.id, Math.max(0, runningBal));
+          }
+        }
+
+        const groupInward = bucket.entries
+          .filter((e) => e.type === LedgerEntryType.INWARD)
+          .sort((a, b) => a.date - b.date || a.createdAt - b.createdAt);
+        const groupOutward = bucket.entries
+          .filter((e) => e.type === LedgerEntryType.OUTWARD)
+          .sort((a, b) => a.date - b.date || a.createdAt - b.createdAt);
+
+        const markaInwardTotal = groupInward.reduce((sum, e) => sum + e.than, 0);
+        const markaOutwardTotal = groupOutward.reduce((sum, e) => sum + e.than, 0);
+        const markaBalance = Math.max(0, markaInwardTotal - markaOutwardTotal);
+        const markaNil = markaInwardTotal > 0 && markaBalance === 0;
+        const markaBalTag = markaNil ? 'NIL' : `Bal: ${formatNumber(markaBalance)}`;
+
+        const pageBeforeSection = pageNumber;
+        ensureSpace(108);
+        if (bucketIdx === 0 || pageNumber !== pageBeforeSection) {
+          drawTopInwardOutwardHeader();
+        }
+        drawMarkaSectionHeader(bucket.displayName, markaBalTag, markaNil);
+
+        const rowCount = Math.max(1, groupInward.length, groupOutward.length);
+        for (let i = 0; i < rowCount; i += 1) {
+          const inRow = groupInward[i];
+          const outRow = groupOutward[i];
+
+          const inRefLines = inRow ? wrapText(inRow.refNumber || '-', 8, inRefW - 6) : [];
+          const outRefLines = outRow ? wrapText(outRow.refNumber || '-', 8, outRefW - 6) : [];
+
+          const maxLines = Math.max(1, inRefLines.length, outRefLines.length);
+          const rowH = maxLines * 11 + 9;
+
+          if (y + rowH > PAGE_HEIGHT - BOTTOM_LIMIT) {
+            startNextPage();
+            drawTopInwardOutwardHeader();
+            drawMarkaSectionHeader(`${bucket.displayName} (cont.)`, markaBalTag, markaNil);
+          }
+
+          if (i % 2 === 1) {
+            page.fillRect(MARGIN_X, y, CONTENT_WIDTH, rowH, SURFACE);
+          }
+
+          page.line(MARGIN_X, y + rowH, PAGE_WIDTH - MARGIN_X, y + rowH, BORDER, 0.55);
+          page.line(MARGIN_X, y, MARGIN_X, y + rowH, BORDER, 0.55);
+          page.line(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, BORDER, 0.55);
+          page.line(midX, y, midX, y + rowH, NAVY, 0.9);
+
+          if (inRow) {
+            let lx = MARGIN_X + 5;
+            page.text(formatShortRegisterDate(inRow.date), lx, y + 12, 8, SLATE);
+            lx += inDateW;
+            let ly = y + 12;
+            for (const line of inRefLines) {
+              page.text(line, lx, ly, 8, SLATE);
+              ly += 11;
+            }
+            page.text(formatNumber(inRow.than), midX - 6, y + 12, 8, NAVY, {
+              bold: true,
+              align: 'right',
+            });
+          }
+
+          if (outRow) {
+            let rx = midX + 6;
+            page.text(formatShortRegisterDate(outRow.date), rx, y + 12, 8, SLATE);
+            rx += outDateW;
+            let ry = y + 12;
+            for (const line of outRefLines) {
+              page.text(line, rx, ry, 8, SLATE);
+              ry += 11;
+            }
+            page.text(
+              formatNumber(outRow.than),
+              PAGE_WIDTH - MARGIN_X - outBalW - 6,
+              y + 12,
+              8,
+              GREEN,
+              { bold: true, align: 'right' },
+            );
+            const balVal = runningBalanceByOutwardId.get(outRow.id) ?? 0;
+            page.text(
+              balVal === 0 ? 'NIL' : formatNumber(balVal),
+              PAGE_WIDTH - MARGIN_X - 6,
+              y + 12,
+              8,
+              balVal === 0 ? GREEN : AMBER,
+              { bold: true, align: 'right' },
+            );
+          }
+
+          y += rowH;
+        }
+
+        ensureSpace(34);
+        page.fillRect(MARGIN_X, y, CONTENT_WIDTH, 20, TRACK);
+        page.strokeRect(MARGIN_X, y, CONTENT_WIDTH, 20, NAVY, 0.8);
+        page.line(midX, y, midX, y + 20, NAVY, 0.9);
         page.text(
-          balVal === 0 ? 'NIL' : formatNumber(balVal),
-          PAGE_WIDTH - MARGIN_X - 5,
-          y + 12,
+          ellipsize(`TOTAL ${bucket.displayName} INWARD (${groupInward.length})`, 8, halfWidthLeft - 72, true),
+          MARGIN_X + 6,
+          y + 13,
           8,
-          balVal === 0 ? GREEN : AMBER,
+          NAVY,
+          { bold: true },
+        );
+        page.text(`${formatNumber(markaInwardTotal)} Than`, midX - 6, y + 13, 8, NAVY, {
+          bold: true,
+          align: 'right',
+        });
+        page.text(
+          ellipsize(`OUTWARD (${groupOutward.length})`, 8, 95, true),
+          midX + 6,
+          y + 13,
+          8,
+          NAVY,
+          { bold: true },
+        );
+        page.text(
+          formatNumber(markaOutwardTotal),
+          PAGE_WIDTH - MARGIN_X - outBalW - 6,
+          y + 13,
+          8,
+          GREEN,
           { bold: true, align: 'right' },
         );
-      }
+        page.text(
+          markaNil ? 'NIL' : formatNumber(markaBalance),
+          PAGE_WIDTH - MARGIN_X - 6,
+          y + 13,
+          8,
+          markaNil ? GREEN : AMBER,
+          { bold: true, align: 'right' },
+        );
+        y += 30;
+      });
 
-      y += rowH;
+      ensureSpace(34);
+      const totalInwardThan = ledgerEntries
+        .filter((e) => e.type === LedgerEntryType.INWARD)
+        .reduce((sum, e) => sum + e.than, 0);
+      const totalOutwardThan = ledgerEntries
+        .filter((e) => e.type === LedgerEntryType.OUTWARD)
+        .reduce((sum, e) => sum + e.than, 0);
+      const regBal = Math.max(0, totalInwardThan - totalOutwardThan);
+      const regNil = totalInwardThan > 0 && regBal === 0;
+
+      page.fillRect(MARGIN_X, y, CONTENT_WIDTH, 24, regNil ? GREEN_SOFT : AMBER_SOFT);
+      page.strokeRect(MARGIN_X, y, CONTENT_WIDTH, 24, regNil ? GREEN : AMBER, 0.8);
+      page.text(
+        regNil
+          ? `TOTAL CLOSING BALANCE: NIL (All Markas Settled | ${formatNumber(totalInwardThan)} Than)`
+          : `TOTAL CLOSING BALANCE: ${formatNumber(regBal)} Than Pending (In ${formatNumber(totalInwardThan)} | Out ${formatNumber(totalOutwardThan)})`,
+        MARGIN_X + 10,
+        y + 15.5,
+        9.5,
+        regNil ? GREEN : AMBER_DARK,
+        { bold: true },
+      );
+      y += 36;
     }
-
-    ensureSpace(50);
-    const totalInwardThan = inwardRows.reduce((sum, e) => sum + e.than, 0);
-    const totalOutwardThan = outwardRows.reduce((sum, e) => sum + e.than, 0);
-    const regBal = Math.max(0, totalInwardThan - totalOutwardThan);
-    const regNil = totalInwardThan > 0 && regBal === 0;
-
-    page.fillRect(MARGIN_X, y, CONTENT_WIDTH, 22, TRACK);
-    page.strokeRect(MARGIN_X, y, CONTENT_WIDTH, 22, NAVY, 0.8);
-    page.line(midX, y, midX, y + 22, NAVY, 0.9);
-    page.text(`TOTAL INWARD (${inwardRows.length})`, MARGIN_X + 6, y + 14, 8.5, NAVY, { bold: true });
-    page.text(`${formatNumber(totalInwardThan)} Than`, midX - 5, y + 14, 8.5, NAVY, {
-      bold: true,
-      align: 'right',
-    });
-    page.text(`TOTAL OUTWARD (${outwardRows.length})`, midX + 6, y + 14, 8.5, NAVY, { bold: true });
-    page.text(`${formatNumber(totalOutwardThan)} Than`, PAGE_WIDTH - MARGIN_X - 5, y + 14, 8.5, GREEN, {
-      bold: true,
-      align: 'right',
-    });
-    y += 22;
-
-    page.fillRect(MARGIN_X, y + 4, CONTENT_WIDTH, 22, regNil ? GREEN_SOFT : AMBER_SOFT);
-    page.strokeRect(MARGIN_X, y + 4, CONTENT_WIDTH, 22, regNil ? GREEN : AMBER, 0.8);
-    page.text(
-      regNil
-        ? 'CLOSING BALANCE: NIL (Account Settled)'
-        : `CLOSING BALANCE: ${formatNumber(regBal)} Than Pending`,
-      MARGIN_X + 10,
-      y + 18,
-      9.5,
-      regNil ? GREEN : AMBER_DARK,
-      { bold: true },
-    );
-    y += 38;
   }
 
   // 4. Marka / Quality-Wise Stock Breakdown Table
